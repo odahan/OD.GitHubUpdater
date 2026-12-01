@@ -1,0 +1,58 @@
+# GATES — LOT-003
+
+> Before working on this lot, read the repository root README.md.
+
+The gates below are defined before any `Planned` transition. Any change after `In-progress` requires a `Ledger` decision (SAW §6).
+
+## G-003-001 — Automated test suite green
+
+- Type: AUTO
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: `dotnet test` completes successfully for the whole suite, covering every deterministic scenario of the specification 7 table (versions equal/older/prerelease/invalid, refusal without download, network failures with diagnostic, cancelled/incomplete download and wrong hash with an unchanged EXE, host refusal without auxiliary start, renamed EXE and spaces/Unicode paths, unwritable folder, full disk, concurrent instance, locked EXE, restart failure without false success, cleanup preserving safety files, auxiliary mode without UI).
+- Method: `dotnet test` on the solution in CI-like conditions on Windows x64, output log retained as evidence, with a coverage report identifying the tested scenario mapping.
+
+## G-003-002 — Package without production dependency
+
+- Type: AUTO
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: The `OD.GitHubUpdater` package packs successfully for `net10.0`, a freshly created demonstration application references it and restores with zero production NuGet transitive dependency, and the produced package contains the expected metadata (license, repository, description).
+- Method: `dotnet pack` then restore of the demonstration application in an empty folder; assertion on the resolved package graph (development-only dependencies excluded) and on the package manifest content.
+
+## G-003-003 — Real update between two single-file versions
+
+- Type: AUTO
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: An automated scenario publishes two local versions N and N+1 of a self-contained single-file test application and demonstrates the full passage: detection, consented download, checks, auxiliary replacement, restart on N+1, backup of N present, original path and local name preserved.
+- Method: End-to-end script in a temporary folder: local HTTP release source, build of both versions, invocation of the library, assertions on process exit, resulting file hashes, backup file and restart of the new version.
+
+## G-003-004 — Documentation compliance review
+
+- Type: LLM
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: The README and the two integration examples are consistent with specification revision 0.2 (sections 3, 5.3, 6.4): integration steps, publication conventions and manual restore are complete and contain no statement contradicting the specification, no undefined local convention, and no reference to an out-of-scope feature.
+- Method: Semantic review of `README.md`, the WPF example and the console example against `docs/OD.GitHubUpdater-Specification-v0.2.md`, with a written rationale and identification of the evaluated document versions.
+
+## G-003-005 — WPF and console examples functional
+
+- Type: HUMAN
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: The project owner confirms that the WPF example handles the auxiliary mode in the true STA entry point before bootstrap (no UI nor first-instance activation during auxiliary runs), that its proposal/`canClose`/shutdown flow behaves as specified, and that the console example checks, asks, installs and exits with the host in control.
+
+## G-003-006 — Pilot integration with a real update
+
+- Type: HUMAN
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: The project owner confirms that an existing application of theirs references the package without any production transitive NuGet dependency and performed a real update between two published versions of its public repository, from detection to relaunch, with backup present.
+
+## G-003-007 — Acceptance of the V1 deliverables
+
+- Type: HUMAN
+- Status: TO TEST
+- Defined at: 2026-12-01
+- Condition: The project owner accepts the deliverables of specification section 8 (library sources, tests, NuGet package, integration examples, short README) and confirms the MIT license before publication, after review of the identified results of every other gate of this lot.
