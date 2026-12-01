@@ -76,23 +76,27 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Result: PASS
 - Evidence: `dotnet test OD.GitHubUpdater.slnx` — 104 tests green; `InstallationCleanupTests` covers the six layouts.
 
-## G-002-007 — Real N to N+1 update
+## G-002-007 - Real N to N+1 update
 
 - Type: HUMAN
-- Status: TO TEST
+- Status: TO TEST (real update observed 2026-12-01T23:08:32 to 23:10:16 on the **3.1.1** build; owner confirmation still pending)
 - Defined at: 2026-12-01
 - Condition: The project owner confirms a complete update from a real single-file EXE (Windows x64): current EXE closed, replaced, new version launched, backup present, local name and path preserved (renamed EXE, spaces, Unicode).
+- Observed at: 2026-12-01T23:08:32 to 23:10:16 — real N (**3.1.1** at `E:\Gate Runs\Éditeur média 测试\Éditeur média.exe`, renamed EXE, folder with spaces and Unicode) to N+1 (**3.1.2**, ProductVersion `3.1.2+a4f1528163a34cc57e4c48ee63be1b0318016dfb`) driven through the graphical consent flow: Help → Check for updates → Download and install → library download, size and SHA-256 validation, host close consultation, auxiliary replacement, restart.
+- Observed result: the host closed, the auxiliary replaced the EXE, the previous version was kept as `Éditeur média.od-backup` (3.1.1, 141,722,320 bytes) in the `OD.GitHubUpdater-<hash>` working folder, and a new instance of the **3.1.2** build launched and is the running process. The local file name and path were preserved.
 
-## G-002-008 — Main failure scenarios
+## G-002-008 - Main failure scenarios
 
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01
-- Condition: The project owner confirms the observed behavior of the main failure scenarios from specification 7 — unavailable network, GitHub quota, full disk, antivirus lock, concurrent instance, host refusing to quit, interrupted replacement, restart failure — each yielding a clean abandonment or an accurate report, no false success, and preservation of the recovery files.
+- Condition: The project owner confirms the observed behavior of the main failure scenarios from specification 7 - unavailable network, GitHub quota, full disk, antivirus lock, concurrent instance, host refusing to quit, interrupted replacement, restart failure - each yielding a clean abandonment or an accurate report, no false success, and preservation of the recovery files.
+- Notes: the antivirus lock scenario was reproduced in the test bench and fixed locally (see F-002-008); real-observation methods for the remaining scenarios are being defined.
 
-## G-002-009 — Auxiliary mode of a single-instance WPF application
+## G-002-009 - Auxiliary mode of a single-instance WPF application
 
 - Type: HUMAN
-- Status: TO TEST
+- Status: TO TEST (auxiliary mode observed 2026-12-01T23:08:35 to 23:11:50)
 - Defined at: 2026-12-01
 - Condition: The project owner confirms that, launched with the reserved argument, a single-instance WPF application neither starts its normal UI nor activates its first instance, and that the library never forces the host to exit.
+- Observed at: 2026-12-01T23:10:16 — second launch with `--od-update-apply` entered the auxiliary update mode, found no pending handoff in that context, reported an accurate failure diagnostic and displayed a MessageBox titled `Update failed`; the normal UI did not start and the running instance was not activated. The MessageBox was dismissed by the user and the process exited. Second normal launch at 23:11:47: the process exited immediately through the single-instance path and the activation code ran (logged `second instance activated the existing window` at 23:11:50); the foreground call did not take effect from the background launch context.
