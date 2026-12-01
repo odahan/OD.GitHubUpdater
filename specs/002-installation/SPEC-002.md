@@ -1,6 +1,6 @@
 # LOT-002 — Installation
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 | | |
 |---|---|

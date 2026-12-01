@@ -1,6 +1,6 @@
 # Findings — LOT-002
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 No finding has been recorded for this lot yet. Any knowledge acquired during execution (Windows replacement behavior, locking, antivirus interaction, single-file runtime behavior) must be added below with its `Status` and `Destinations` before closure.
 

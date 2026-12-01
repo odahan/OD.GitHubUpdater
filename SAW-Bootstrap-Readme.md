@@ -15,7 +15,7 @@ This file is the universal entry point of the project protocol. It allows findin
 
 Read in this order before any work on a lot:
 
-1. This `README.md`
+1. `SAW-Bootstrap-Readme.md`
 2. `PROJECT.md`
 3. `RULES.md`
 4. All active decisions of `LEDGER.md`, then explicitly referenced obsolete decisions
@@ -29,7 +29,7 @@ Read in this order before any work on a lot:
 
 Locations:
 
-- Global artifacts: repository root (`README.md`, `PROJECT.md`, `RULES.md`, `STATUS.md`, `LEDGER.md`, `HISTORY.md`).
+- Global artifacts: repository root (`SAW-Bootstrap-Readme.md`, `PROJECT.md`, `RULES.md`, `STATUS.md`, `LEDGER.md`, `HISTORY.md`).
 - Lots: `specs/<number>-<short-name>/` containing `SPEC-<lot>.md`, `FINDINGS-<lot>.md`, `GATES-<lot>.md`, and `CONVERGENCE-<lot>.md` once closure is prepared.
 - Product specification and reference documents: `docs/`.
 - Normative method reference: [SAW-3.2-SPECIFICATION-EXEC.md](./SAW-3.2-SPECIFICATION-EXEC.md) at the repository root.

@@ -1,6 +1,6 @@
 # Findings — LOT-001
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 No finding has been recorded for this lot yet. Any knowledge acquired during execution (API constraint, platform behavior, invalidated assumption) must be added below with its `Status` and `Destinations` before closure.
 

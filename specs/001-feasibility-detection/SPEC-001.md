@@ -1,6 +1,6 @@
 # LOT-001 — Feasibility and detection
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 | | |
 |---|---|
@@ -111,7 +111,7 @@ It must be demonstrated on Windows that a copy of the current EXE (self-containe
 ## Dependencies
 
 - No predecessor: first lot of the project.
-- Documentation prerequisite: the SAW bootstrap of the repository (`README.md`, `PROJECT.md`, `RULES.md`, `STATUS.md`, `LEDGER.md`, `HISTORY.md`) in place before `Planned → In-progress`.
+- Documentation prerequisite: the SAW bootstrap of the repository (`SAW-Bootstrap-Readme.md`, `PROJECT.md`, `RULES.md`, `STATUS.md`, `LEDGER.md`, `HISTORY.md`) in place before `Planned → In-progress`.
 - Access to a real public GitHub repository with at least one stable release and an EXE asset, for the human gates.
 - Windows x64 build environment with the .NET 10 SDK.
 

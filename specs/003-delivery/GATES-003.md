@@ -1,6 +1,6 @@
 # GATES — LOT-003
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 The gates below are defined before any `Planned` transition. Any change after `In-progress` requires a `Ledger` decision (SAW §6).
 
@@ -34,7 +34,7 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Status: TO TEST
 - Defined at: 2026-12-01
 - Condition: The README and the two integration examples are consistent with specification revision 0.2 (sections 3, 5.3, 6.4): integration steps, publication conventions and manual restore are complete and contain no statement contradicting the specification, no undefined local convention, and no reference to an out-of-scope feature.
-- Method: Semantic review of `README.md`, the WPF example and the console example against `docs/OD.GitHubUpdater-Specification-v0.2.md`, with a written rationale and identification of the evaluated document versions.
+- Method: Semantic review of `SAW-Bootstrap-Readme.md`, the WPF example and the console example against `docs/OD.GitHubUpdater-Specification-v0.2.md`, with a written rationale and identification of the evaluated document versions.
 
 ## G-003-005 — WPF and console examples functional
 
@@ -62,4 +62,4 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01T18:53:25
-- Condition: The project owner has read the complete user guide in both delivered forms (Markdown file and dark-mode HTML file) from beginning to end, and confirms that it covers configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, with correct code examples for both the CLI application and the WPF application, consistent with `README.md`, the integration examples and `REQ-003-009`; a validation without a full reading of the guide does not satisfy this gate.
+- Condition: The project owner has read the complete user guide in both delivered forms (Markdown file and dark-mode HTML file) from beginning to end, and confirms that it covers configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, with correct code examples for both the CLI application and the WPF application, consistent with `SAW-Bootstrap-Readme.md`, the integration examples and `REQ-003-009`; a validation without a full reading of the guide does not satisfy this gate.

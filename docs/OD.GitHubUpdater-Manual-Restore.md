@@ -1,6 +1,6 @@
 # Manual restore
 
-> Before working on this lot, read the repository root README.md.
+> Before working on this lot, read the repository root `SAW-Bootstrap-Readme.md`.
 
 The library keeps the previous EXE as a non-executable backup next to the installed
 application, inside the working folder named `OD.GitHubUpdater-<hash>`. If a new version fails
