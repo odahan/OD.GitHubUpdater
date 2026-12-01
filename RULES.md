@@ -73,3 +73,12 @@ Rule: Recovery after a failed update is a documented manual procedure (close the
 Rationale: Specification v0.2 section 6.4.
 Replaces: None
 Replaced by: None
+
+## R-009 — Test framework
+
+Status: ACTIVE
+Source: D-001
+Rule: Automated tests use xUnit.v3. It is a development-only dependency: it must never appear in the production dependency graph of the `OD.GitHubUpdater` package, and gate `G-003-002` verifies that graph.
+Rationale: Decision `D-001`, taken before writing the test suite to resolve finding `F-003-002`.
+Replaces: None
+Replaced by: None

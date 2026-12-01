@@ -12,6 +12,6 @@ Sole authority on the current state of the lots of this project (SAW 3.2 §3). R
 
 - **Slot:** free. No lot is `In-progress`, `Blocked` or `Ready-to-close`; the next lot nominally awaits its start decision.
 - **Available result:** repository bootstrap complete (`README.md`, `PROJECT.md`, `RULES.md`, `LEDGER.md`, `HISTORY.md` created; SAW 3.2 executable present at the root and linked from the README; Git repository initialized), and the three lots of specification v0.2 §8 defined under `specs/` with their `SPEC`, `FINDINGS` and `GATES`, registered `Planned` here.
-- **Known remaining work:** execute LOT-001 (detection implementation, simulated GitHub tests, handoff demonstration, real GitHub and WPF validations), then LOT-002 (installation and real N to N+1 update), then LOT-003 (test suite, NuGet package, examples, README, pilot). Six OPEN findings across the three lots, including the test framework choice (`F-003-002`) to record in `RULES.md` before writing the test suite.
+- **Known remaining work:** execute LOT-001 (detection implementation, simulated GitHub tests, handoff demonstration, real GitHub and WPF validations), then LOT-002 (installation and real N to N+1 update), then LOT-003 (test suite, NuGet package, examples, README, pilot). Five OPEN findings remain across the three lots; the test framework choice `F-003-002` was resolved by decision `D-001` and rule `R-009` (xUnit.v3).
 - **Blockages:** none.
 - **Next action:** the project owner decides the start of LOT-001 (`Planned → In-progress`); the slot is free.

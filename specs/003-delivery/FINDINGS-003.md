@@ -13,7 +13,7 @@ No finding has been recorded for this lot yet. Any knowledge acquired during exe
 
 ## F-003-002 — Test framework choice for the project
 
-- Status: OPEN
+- Status: PROMOTED TO RULE
 - Found at: 2026-12-01 (reading specification 5 and 7)
-- Finding: The specification forbids production NuGet dependency but does not impose a test framework. The choice (for example xUnit or MSTest, both development-only dependencies) must be recorded in `RULES.md` through a project decision before the test suite is written, so that the "no production dependency" gate stays verifiable.
-- Destinations: Local; promotion to `Rule: R-...` after the corresponding `Ledger` decision.
+- Finding: The specification forbids production NuGet dependency but does not impose a test framework. The choice (for example xUnit or MSTest, both development-only dependencies) must be recorded in `RULES.md` through a project decision before the test suite is written, so that the "no production dependency" gate stays verifiable. Resolved on 2026-12-01 by decision `D-001`: the framework is xUnit.v3, recorded as rule `R-009`.
+- Destinations: Ledger: D-001; Rule: R-009.
