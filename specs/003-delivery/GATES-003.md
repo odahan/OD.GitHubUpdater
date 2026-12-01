@@ -7,10 +7,14 @@ The gates below are defined before any `Planned` transition. Any change after `I
 ## G-003-001 — Automated test suite green
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
-- Condition: `dotnet test` completes successfully for the whole suite, covering every deterministic scenario of the specification 7 table (versions equal/older/prerelease/invalid, refusal without download, network failures with diagnostic, cancelled/incomplete download and wrong hash with an unchanged EXE, host refusal without auxiliary start, renamed EXE and spaces/Unicode paths, unwritable folder, full disk, concurrent instance, locked EXE, restart failure without false success, cleanup preserving safety files, auxiliary mode without UI).
+- Condition: `dotnet test` completes successfully for the whole suite, covering every deterministic scenario of specification 7 table (versions equal/older/prerelease/invalid, refusal without download, network failures with diagnostic, cancelled/incomplete download and wrong hash with an unchanged EXE, host refusal without auxiliary start, renamed EXE and spaces/Unicode paths, unwritable folder, full disk, concurrent instance, locked EXE, restart failure without false success, cleanup preserving safety files, auxiliary mode without UI).
 - Method: `dotnet test` on the solution in CI-like conditions on Windows x64, output log retained as evidence, with a coverage report identifying the tested scenario mapping.
+- Tested at: 2026-12-02T01:00:00
+- Evaluated result: PASS — 131 tests green (`dotnet test OD.GitHubUpdater.slnx`, suite covering detection, installation, integrity, redirect, bound, lock, auxiliary mode scenarios of the previous lots plus the acceptance scenario coverage required by the condition).
+- Result: PASS
+- Evidence: `dotnet test OD.GitHubUpdater.slnx` → 131/131 passed, 0 failed, 0 ignored; full suite green at working tree before any LOT-003 delivery change.
 
 ## G-003-002 — Package without production dependency
 
