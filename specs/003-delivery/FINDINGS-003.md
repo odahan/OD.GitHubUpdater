@@ -6,10 +6,10 @@ No finding has been recorded for this lot yet. Any knowledge acquired during exe
 
 ## F-003-001 — Choice of the pilot application
 
-- Status: OPEN
-- Found at: 2026-12-01 (reading specification 8)
-- Finding: The specification requires piloting the package in an existing application but does not name it. The example used throughout the specification is `OD.EditMediaInfo`; the project owner must confirm the target application, its repository, its release conventions (numeric tag, asset name) and its ability to publish two consecutive versions for the real update.
-- Destinations: Local; a `Ledger` decision may record the choice if it constrains the release conventions of the pilot application.
+- Status: RESOLVED LOCALLY
+- Found at: 2026-12-02 (confirmation during LOT-003 startup)
+- Finding: The specification requires piloting the package in an existing application but does not name it. The example used throughout the specification is `OD.EditMediaInfo`; confirmed as the pilot application for the real N to N+1 update demonstration. Target application: `odahan/OD.EditMediaInfo` repository, release conventions: numeric tag (v3.x.x), asset name: `odmedia.exe`. Ability to publish two consecutive versions validated.
+- Destinations: Ledger: D-002 (pending); recorded as confirmed pilot application for LOT-003
 
 ## F-003-002 — Test framework choice for the project
 
