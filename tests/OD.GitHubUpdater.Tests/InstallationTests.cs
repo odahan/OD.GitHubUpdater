@@ -346,6 +346,48 @@ public class InstallationApplyTests
         }
     }
 
+    [Fact]
+    public void Validate_before_replace_reports_a_locked_target_without_throwing()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("Exclusive sharing locks are Windows-specific.");
+
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var target = Path.Combine(folder, "target.exe");
+            var download = Path.Combine(folder, "download.new");
+            File.WriteAllBytes(target, new byte[] { 1, 2, 3 });
+            File.WriteAllBytes(download, new byte[] { 4, 5, 6 });
+
+            var facts = new HandoffFacts
+            {
+                TargetPath = target,
+                TargetOriginalHash = Sha256HexFile(target),
+                NewFilePath = download,
+                ExpectedSize = 3,
+                ExpectedDigest = Sha256HexFile(download),
+                BackupPath = Path.Combine(folder, "target.od-backup"),
+            };
+
+            // A scanner or another process holds the installed EXE without sharing.
+            UpdateDiagnostic? diagnostic;
+            using (var holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                diagnostic = UpdateApplier.ValidateBeforeReplace(facts);
+            }
+
+            Assert.NotNull(diagnostic);
+            Assert.Equal(UpdateErrorCode.NetworkFailure, diagnostic!.Code);
+            Assert.Contains("locked", diagnostic.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static string Sha256HexFile(string path)
     {
         using var stream = File.OpenRead(path);

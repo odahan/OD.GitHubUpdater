@@ -12,8 +12,26 @@ internal static class UpdateApplier
     private static readonly TimeSpan ParentWaitTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>Entry point for the auxiliary process. Returns <c>null</c> on success, otherwise a
-    /// diagnostic that the host (or the auxiliary process itself) can report.</summary>
+    /// diagnostic that the host (or the auxiliary process itself) can report. No file sharing,
+    /// access or disk error may escape as an unhandled exception (REQ-002-013).</summary>
     internal static async Task<UpdateDiagnostic?> ApplyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ApplyCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return UpdateDiagnostic.NetworkFailure(
+                $"The auxiliary update failed unexpectedly: {ex.Message}. The installed EXE may be unchanged; inspect the working folder and the backup before launching it.");
+        }
+    }
+
+    private static async Task<UpdateDiagnostic?> ApplyCoreAsync(CancellationToken cancellationToken)
     {
         var executablePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(executablePath))
@@ -207,30 +225,40 @@ internal static class UpdateApplier
     {
         var target = targetPath ?? facts.TargetPath;
 
-        // Revalidate the downloaded file: size and SHA-256.
-        if (!File.Exists(facts.NewFilePath))
-            return UpdateDiagnostic.InvalidResponse("The downloaded update file is missing; replacement aborted.");
-
-        var downloadInfo = new FileInfo(facts.NewFilePath);
-        if (downloadInfo.Length != facts.ExpectedSize)
-            return UpdateDiagnostic.InvalidResponse(
-                $"The downloaded file size ({downloadInfo.Length:#,##0}) does not match the expected size ({facts.ExpectedSize:#,##0}); replacement aborted.");
-
-        var downloadDigest = UpdateLayout.Sha256HexFile(facts.NewFilePath);
-        if (!string.Equals(downloadDigest, facts.ExpectedDigest, StringComparison.OrdinalIgnoreCase))
-            return UpdateDiagnostic.InvalidResponse(
-                "The downloaded file digest does not match the expected digest; replacement aborted.");
-
-        // Revalidate the initial EXE hash: the target must not have changed since preparation.
-        if (facts.TargetOriginalHash is { } originalHash && File.Exists(target))
+        try
         {
-            var targetDigest = UpdateLayout.Sha256HexFile(target);
-            if (!string.Equals(targetDigest, originalHash, StringComparison.OrdinalIgnoreCase))
-                return UpdateDiagnostic.InvalidResponse(
-                    "The target EXE changed since preparation; the previously installed version is not overwritten.");
-        }
+            // Revalidate the downloaded file: size and SHA-256.
+            if (!File.Exists(facts.NewFilePath))
+                return UpdateDiagnostic.InvalidResponse("The downloaded update file is missing; replacement aborted.");
 
-        return null;
+            var downloadInfo = new FileInfo(facts.NewFilePath);
+            if (downloadInfo.Length != facts.ExpectedSize)
+                return UpdateDiagnostic.InvalidResponse(
+                    $"The downloaded file size ({downloadInfo.Length:#,##0}) does not match the expected size ({facts.ExpectedSize:#,##0}); replacement aborted.");
+
+            var downloadDigest = UpdateLayout.Sha256HexFile(facts.NewFilePath);
+            if (!string.Equals(downloadDigest, facts.ExpectedDigest, StringComparison.OrdinalIgnoreCase))
+                return UpdateDiagnostic.InvalidResponse(
+                    "The downloaded file digest does not match the expected digest; replacement aborted.");
+
+            // Revalidate the initial EXE hash: the target must not have changed since preparation.
+            if (facts.TargetOriginalHash is { } originalHash && File.Exists(target))
+            {
+                var targetDigest = UpdateLayout.Sha256HexFile(target);
+                if (!string.Equals(targetDigest, originalHash, StringComparison.OrdinalIgnoreCase))
+                    return UpdateDiagnostic.InvalidResponse(
+                        "The target EXE changed since preparation; the previously installed version is not overwritten.");
+            }
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            // A sharing violation, a scanner lock or an access denial must be a clean
+            // abandonment, never an unhandled exception in the auxiliary process.
+            return UpdateDiagnostic.NetworkFailure(
+                $"The downloaded file or the installed EXE could not be read (locked, sharing violation or access denied): {ex.Message}. The replacement is abandoned and the recovery files are kept. The previous version is kept at '{facts.BackupPath}'.");
+        }
     }
 
     internal static UpdateDiagnostic? ReplaceTarget(HandoffFacts facts, string? targetPath = null)

@@ -59,3 +59,11 @@ No finding has been recorded for this lot yet. Any knowledge acquired during exe
 - Finding: with `HttpCompletionOption.ResponseHeadersRead`, `HttpClient.Timeout` only bounds the request until the response headers are read. A server that stalled while streaming the body could have kept the installation running far beyond the announced 30-minute limit.
 - Evidence: `UpdateDownloader.DownloadAsync` links the caller token with a `CancellationTokenSource(_downloadTimeout)` that covers the whole transfer and maps a timeout to an `UpdateErrorCode.Timeout` diagnostic. Tests: `DownloadBoundTests.Stalled_body_is_abandoned_when_the_overall_timeout_elapses` and `Truncated_body_is_refused_as_an_invalid_response`.
 - Destinations: Local; no general rule needed.
+
+## F-002-008 — Locked or unreadable files crashed the auxiliary instead of a clean abandonment
+
+- Status: RESOLVED LOCALLY
+- Found at: 2026-12-01 (review of the failure scenarios of `G-002-008`, antivirus lock)
+- Finding: `ValidateBeforeReplace` read the downloaded file and the installed EXE without a guard. When a scanner or another process held either file without sharing, `File.OpenRead` raised an `IOException` that escaped `ValidateBeforeReplace`, `ReplaceTarget` and `ApplyAsync`. The auxiliary process then died with an unhandled exception instead of reporting an abandonment and preserving the recovery files.
+- Evidence: `ValidateBeforeReplace` now turns any read failure into an explicit `NetworkFailure` diagnostic that names the backup path; `ApplyAsync` wraps the whole auxiliary sequence so no file sharing, access or disk error escapes. Test: `InstallationApplyTests.Validate_before_replace_reports_a_locked_target_without_throwing` (Windows-only exclusive lock). The human gate `G-002-008` exercises the same path on the real EXE.
+- Destinations: Local; no general rule needed.
