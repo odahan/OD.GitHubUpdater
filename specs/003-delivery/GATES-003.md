@@ -19,10 +19,14 @@ The gates below are defined before any `Planned` transition. Any change after `I
 ## G-003-002 — Package without production dependency
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: The `OD.GitHubUpdater` package packs successfully for `net10.0`, a freshly created demonstration application references it and restores with zero production NuGet transitive dependency, and the produced package contains the expected metadata (license, repository, description).
 - Method: `dotnet pack` then restore of the demonstration application in an empty folder; assertion on the resolved package graph (development-only dependencies excluded) and on the package manifest content.
+- Tested at: 2026-12-02T01:45:00
+- Evaluated result: PASS — package `OD.GitHubUpdater.1.0.0.nupkg` created (`dotnet pack src/OD.GitHubUpdater/OD.GitHubUpdater.csproj -o ./pack`), nuspec carries id/version/authors/license MIT/repository; fresh demo app in empty folder references the package, restore resolved graph shows only `OD.GitHubUpdater/1.0.0` for net10.0 with no dependency; metadata complete (description, license, repository, version aligned with release policy).
+- Result: PASS
+- Evidence: `dotnet pack` → `E:\OD.GitHubUpdater\pack\OD.GitHubUpdater.1.0.0.nupkg`; demo restore graph empty of production dependencies; nuspec content as produced.
 
 ## G-003-003 — Real update between two single-file versions
 

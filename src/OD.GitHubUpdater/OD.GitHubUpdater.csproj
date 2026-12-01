@@ -9,8 +9,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PackageId>OD.GitHubUpdater</PackageId>
+    <Authors>Olivier Dahan</Authors>
+    <Description>GitHub update updater library for .NET single-file applications: detection, consented download, integrity checks, auxiliary replacement and restart.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/odahan/OD.GitHubUpdater</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <ItemGroup>
