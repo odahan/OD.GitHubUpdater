@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using OD.GitHubUpdater.Internal;
 
@@ -44,6 +45,21 @@ public sealed class UpdateOptions
 
     /// <summary>Local version source; <c>null</c> resolves the entry assembly version.</summary>
     internal Func<Version?>? LocalVersionResolver { get; set; }
+
+    /// <summary>Overrides the running executable path; <c>null</c> uses <see cref="Environment.ProcessPath"/>.</summary>
+    internal string? ExecutablePathOverride { get; set; }
+
+    /// <summary>
+    /// Launches the auxiliary process. The shipped default calls <see cref="Process.Start(ProcessStartInfo)"/>.
+    /// Returns <c>true</c> on success; may also throw, which the caller treats as a launch failure.
+    /// </summary>
+    internal Func<ProcessStartInfo, bool> ProcessLauncher { get; set; } = DefaultProcessLauncher;
+
+    private static bool DefaultProcessLauncher(ProcessStartInfo startInfo)
+    {
+        Process.Start(startInfo);
+        return true;
+    }
 
     /// <summary>Validates the configuration. Returns a diagnostic when invalid, otherwise <c>null</c>.</summary>
     internal UpdateDiagnostic? Validate()

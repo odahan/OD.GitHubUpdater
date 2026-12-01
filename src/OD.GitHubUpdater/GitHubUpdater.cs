@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -6,8 +8,8 @@ using OD.GitHubUpdater.Internal;
 namespace OD.GitHubUpdater;
 
 /// <summary>
-/// Public facade of the library: auxiliary mode recognition and update check.
-/// The surface stays limited to the operations of specification 5.2.
+/// Public facade of the library: auxiliary mode recognition, update check and installation.
+/// The surface stays limited to the operations of specification 5.2 and 6.
 /// </summary>
 public sealed class GitHubUpdater
 {
@@ -20,6 +22,26 @@ public sealed class GitHubUpdater
     public GitHubUpdater(UpdateOptions options)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
+    }
+
+    /// <summary>
+    /// Executes the full auxiliary update logic: waits for the host to exit, revalidates the
+    /// downloaded file under a named mutex, replaces the target EXE with a single backup, and
+    /// restarts the installed version. Called by the host at its entry point when
+    /// <see cref="TryHandleUpdateMode"/> returned <c>true</c>, before any normal initialization.
+    /// Returns <c>null</c> on success, otherwise a diagnostic to report.
+    /// </summary>
+    public static async Task<UpdateDiagnostic?> ApplyUpdateModeAsync(CancellationToken cancellationToken = default) =>
+        await ApplyUpdateModeAsync(cancellationToken, showFailureMessage: true).ConfigureAwait(false);
+
+    internal static async Task<UpdateDiagnostic?> ApplyUpdateModeAsync(
+        CancellationToken cancellationToken,
+        bool showFailureMessage)
+    {
+        var diagnostic = await UpdateApplier.ApplyAsync(cancellationToken).ConfigureAwait(false);
+        if (diagnostic is not null && showFailureMessage)
+            WindowsMessage.ShowError("Update failed", diagnostic.Message);
+        return diagnostic;
     }
 
     /// <summary>
@@ -51,6 +73,9 @@ public sealed class GitHubUpdater
     /// </summary>
     public async Task<CheckResult> CheckAsync(bool force = false, CancellationToken cancellationToken = default)
     {
+        // Next normal startup: remove the library's own unused temporary files (never blocks).
+        WorkingFolderCleaner.Cleanup(ResolveExecutablePath());
+
         var configurationError = _options.Validate();
         if (configurationError is not null)
             return CheckResult.Failed(configurationError);
@@ -197,7 +222,7 @@ public sealed class GitHubUpdater
 
     internal CheckStateStore CreateStateStore()
     {
-        var executablePath = Environment.ProcessPath ?? AppContext.BaseDirectory;
+        var executablePath = ResolveExecutablePath();
         return new CheckStateStore(
             _options.StateDirectory,
             _options.Owner!,
@@ -207,4 +232,140 @@ public sealed class GitHubUpdater
     }
 
     internal GitHubReleaseClient CreateClient() => new(_options.HttpMessageHandler, _options.MetadataTimeout);
+
+    /// <summary>
+    /// Prepares and starts the installation of <paramref name="update"/>. The host must have
+    /// obtained <paramref name="update"/> from <see cref="CheckAsync"/> and the user must have
+    /// agreed. <paramref name="canClose"/> is consulted before the auxiliary process is launched;
+    /// a refusal yields <see cref="InstallStatus.Cancelled"/>, leaves the initial EXE untouched
+    /// and starts no auxiliary process. On <see cref="InstallStatus.ReadyToExit"/> the host may
+    /// exit: the auxiliary process performs the replacement and the restart. The library never
+    /// calls <see cref="Environment.Exit"/> on behalf of the host.
+    /// </summary>
+    public async Task<InstallResult> InstallAsync(
+        UpdateInfo update,
+        Func<bool> canClose,
+        IProgress<long>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (update is null)
+            return InstallResult.Failed(UpdateDiagnostic.InvalidConfiguration("The update candidate is required."));
+
+        var configError = _options.Validate();
+        if (configError is not null)
+            return InstallResult.Failed(configError);
+
+        var executablePath = ResolveExecutablePath();
+        if (string.IsNullOrEmpty(executablePath))
+            return InstallResult.Failed(UpdateDiagnostic.InvalidConfiguration("The current executable path could not be resolved."));
+
+        // Mandatory integrity: GitHub publishes the digest as "sha256:<hex>" while the downloader
+        // returns a bare hex digest. Both are normalized; a missing or malformed digest forbids
+        // automatic installation before any byte is downloaded.
+        var expectedDigest = Sha256Digest.Normalize(update.AssetDigest);
+        if (expectedDigest is null)
+        {
+            return InstallResult.Failed(UpdateDiagnostic.InvalidResponse(
+                "The GitHub metadata does not provide a valid SHA-256 digest; automatic installation is forbidden and the EXE stays untouched."));
+        }
+
+        try
+        {
+            // Working folder next to the current EXE, therefore on the same volume.
+            var workingFolder = UpdateLayout.ComputeWorkingFolder(executablePath);
+            Directory.CreateDirectory(workingFolder);
+
+            // Download into a distinct working file, with size limit, timeout, progress and host restriction.
+            var newFileName = Path.GetFileName(executablePath) + UpdateLayout.NewFileSuffix;
+            var newFilePath = Path.Combine(workingFolder, newFileName);
+            var digest = await DownloadUpdateAsync(update.AssetDownloadUrl, newFilePath, progress, cancellationToken)
+                .ConfigureAwait(false);
+
+            var downloadedSize = new FileInfo(newFilePath).Length;
+
+            // Mandatory integrity: a missing or incorrect digest forbids automatic installation.
+            if (!string.Equals(digest, expectedDigest, StringComparison.OrdinalIgnoreCase))
+            {
+                return InstallResult.Failed(UpdateDiagnostic.InvalidResponse(
+                    "The downloaded asset digest does not match the GitHub metadata; the EXE stays untouched."));
+            }
+
+            // Consult the host before launching the auxiliary process.
+            if (!canClose())
+                return InstallResult.Cancelled();
+
+            // Prepare the auxiliary copy (same name as the current EXE) and the handoff facts.
+            var auxiliaryPath = Path.Combine(workingFolder, Path.GetFileName(executablePath));
+            File.Copy(executablePath, auxiliaryPath, overwrite: true);
+
+            var backupPath = UpdateLayout.ComputeBackupPath(executablePath, workingFolder);
+
+            var facts = new HandoffFacts
+            {
+                TargetPath = executablePath,
+                TargetOriginalHash = UpdateLayout.Sha256HexFile(executablePath),
+                NewFilePath = newFilePath,
+                ExpectedSize = downloadedSize,
+                ExpectedDigest = digest,
+                ParentProcessId = Process.GetCurrentProcess().Id,
+                ParentStartTime = Process.GetCurrentProcess().StartTime,
+                OriginalWorkingDirectory = Environment.CurrentDirectory,
+                BackupPath = backupPath,
+            };
+            File.WriteAllText(Path.Combine(workingFolder, UpdateLayout.HandoffFileName), HandoffFacts.Serialize(facts));
+
+            // Launch the auxiliary process with the reserved argument, without a shell.
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = auxiliaryPath,
+                WorkingDirectory = workingFolder,
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add(ReservedArgument);
+
+            try
+            {
+                if (!_options.ProcessLauncher(startInfo))
+                {
+                    return InstallResult.Failed(UpdateDiagnostic.NetworkFailure(
+                        "The auxiliary process could not be launched. The host stays alive and the EXE is untouched."));
+                }
+            }
+            catch (Exception ex)
+            {
+                return InstallResult.Failed(UpdateDiagnostic.NetworkFailure(
+                    $"The auxiliary process could not be launched: {ex.Message}. The host stays alive and the EXE is untouched."));
+            }
+
+            return InstallResult.ReadyToExit();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Cancellation before the auxiliary launch leaves the installed EXE untouched.
+            return InstallResult.Cancelled();
+        }
+        catch (UpdateDownloadException ex)
+        {
+            return InstallResult.Failed(ex.Diagnostic);
+        }
+        catch (Exception ex)
+        {
+            return InstallResult.Failed(UpdateDiagnostic.NetworkFailure($"Installation preparation failed: {ex.Message}"));
+        }
+    }
+
+    private string ResolveExecutablePath() =>
+        string.IsNullOrEmpty(_options.ExecutablePathOverride)
+            ? Environment.ProcessPath ?? AppContext.BaseDirectory
+            : _options.ExecutablePathOverride!;
+
+    private async Task<string> DownloadUpdateAsync(
+        Uri assetUrl,
+        string destination,
+        IProgress<long>? progress,
+        CancellationToken cancellationToken)
+    {
+        using var downloader = new UpdateDownloader(_options.HttpMessageHandler, _options.MetadataTimeout);
+        return await downloader.DownloadAsync(assetUrl, destination, progress, cancellationToken).ConfigureAwait(false);
+    }
 }
