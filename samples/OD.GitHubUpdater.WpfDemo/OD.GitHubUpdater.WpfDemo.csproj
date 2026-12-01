@@ -10,6 +10,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
+    <!-- The handoff copies the EXE alone: the WPF native libraries must travel inside it. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <StartupObject>OD.GitHubUpdater.WpfDemo.Program</StartupObject>
   </PropertyGroup>
 

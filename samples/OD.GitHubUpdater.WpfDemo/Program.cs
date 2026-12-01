@@ -45,36 +45,50 @@ public static class Program
             return 0;
         }
 
+        // Created before the window so that a concurrent second instance always finds it; the
+        // auto-reset mode keeps a signal emitted during startup for the first wait.
+        using var activationSignal = new EventWaitHandle(
+            initialState: false,
+            EventResetMode.AutoReset,
+            ActivationEventName);
+
         var app = new App();
         app.InitializeComponent();
 
-        using var activationSignal = new EventWaitHandle(
-            initialState: false,
-            EventResetMode.ManualReset,
-            ActivationEventName);
+        var window = new MainWindow();
+        app.MainWindow = window;
+        window.Show();
 
         var activationThread = new Thread(() =>
         {
-            while (activationSignal.WaitOne(TimeSpan.FromMinutes(30)))
+            try
             {
-                app.Dispatcher.Invoke(() =>
+                while (activationSignal.WaitOne(TimeSpan.FromMinutes(30)))
                 {
-                    if (app.MainWindow is { } window)
+                    app.Dispatcher.Invoke(() =>
                     {
-                        window.Show();
-                        window.Activate();
-                    }
-                });
+                        if (app.MainWindow is { } running)
+                            ForegroundWindow.BringToFront(running);
+                    });
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // The first instance is shutting down and has released the signal.
+            }
+            catch (OperationCanceledException)
+            {
+                // The dispatcher closed while the activation was being requested.
+            }
+            catch (InvalidOperationException)
+            {
+                // The dispatcher is already closed.
             }
         })
         {
             IsBackground = true,
         };
         activationThread.Start();
-
-        var window = new MainWindow();
-        app.MainWindow = window;
-        window.Show();
 
         var exitCode = app.Run();
         GC.KeepAlive(mutex);
