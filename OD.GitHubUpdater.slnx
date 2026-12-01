@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/OD.GitHubUpdater/OD.GitHubUpdater.csproj" />
+  <Project Path="tests/OD.GitHubUpdater.Tests/OD.GitHubUpdater.Tests.csproj" />
+  <Project Path="samples/OD.GitHubUpdater.DemoHost/OD.GitHubUpdater.DemoHost.csproj" />
+  <Project Path="samples/OD.GitHubUpdater.WpfDemo/OD.GitHubUpdater.WpfDemo.csproj" />
+</Solution>

@@ -1,0 +1,94 @@
+using System.Threading;
+using System.Windows;
+using OD.GitHubUpdater;
+
+namespace OD.GitHubUpdater.WpfDemo;
+
+/// <summary>
+/// True STA entry point: the auxiliary mode is treated before the UI, before the single-instance
+/// mutex and before any business code.
+/// </summary>
+public static class Program
+{
+    private const string MutexName = @"Local\OD.GitHubUpdater.WpfDemo";
+    private const string ActivationEventName = @"Local\OD.GitHubUpdater.WpfDemo.Activate";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var options = new UpdateOptions
+        {
+            Owner = ReadOption(args, "--owner") ?? "odahan",
+            Repository = ReadOption(args, "--repo") ?? "OD.EditMediaInfo",
+            AssetName = ReadOption(args, "--asset") ?? "OD.EditMediaInfo.exe",
+        };
+
+        App.Options = options;
+
+        // Before UI, before the single-instance mutex: no window and no first-instance activation.
+        if (GitHubUpdater.TryHandleUpdateMode(args, options))
+            return 0;
+
+        using var mutex = new Mutex(initiallyOwned: true, MutexName, out var isFirstInstance);
+        if (!isFirstInstance)
+        {
+            try
+            {
+                using var activation = EventWaitHandle.OpenExisting(ActivationEventName);
+                activation.Set();
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                // The first instance is still starting: nothing to activate.
+            }
+
+            return 0;
+        }
+
+        var app = new App();
+        app.InitializeComponent();
+
+        using var activationSignal = new EventWaitHandle(
+            initialState: false,
+            EventResetMode.ManualReset,
+            ActivationEventName);
+
+        var activationThread = new Thread(() =>
+        {
+            while (activationSignal.WaitOne(TimeSpan.FromMinutes(30)))
+            {
+                app.Dispatcher.Invoke(() =>
+                {
+                    if (app.MainWindow is { } window)
+                    {
+                        window.Show();
+                        window.Activate();
+                    }
+                });
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        activationThread.Start();
+
+        var window = new MainWindow();
+        app.MainWindow = window;
+        window.Show();
+
+        var exitCode = app.Run();
+        GC.KeepAlive(mutex);
+        return exitCode;
+    }
+
+    private static string? ReadOption(string[] args, string name)
+    {
+        foreach (var arg in args)
+        {
+            if (arg.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
+                return arg[(name.Length + 1)..];
+        }
+
+        return null;
+    }
+}
