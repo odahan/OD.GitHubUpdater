@@ -5,9 +5,9 @@
 ## Lot identification
 
 - **Reference:** LOT-002 - Installation
-- **Status before closure:** `In-progress` (sole active slot)
-- **Status after closure:** `Closed` (upon human acceptance below)
-- **Final Git revision:** `289adf58b424038e3743bc1331fcbc9c217bb042` (repository `OD.GitHubUpdater`, working tree: installation path implemented, six defects fixed against the real release, locked-file abandonment hardened)
+- **Status before closure:** `In-progress` (sole active slot, started 2026-12-01T21:26:52 by the project owner)
+- **Status after closure:** `Closed` (upon human acceptance below, accepted 2026-12-01)
+- **Final Git revision:** `5321029e0714a9fbfa1325bb3722eeddfb5e0ed5` (repository `OD.GitHubUpdater`, working tree: installation path implemented, six defects fixed against the real release, locked-file abandonment hardened, real N to N+1 update executed and recorded, convergence drafted and committed)
 - **Lot directory:** `specs/002-installation/`
 - **Implementation:** library `src/OD.GitHubUpdater` (facade `GitHubUpdater`, `UpdateOptions`, `CheckResult`/`UpdateInfo`/`UpdateDiagnostic`, `InstallAsync`, `UpdateDownloader`, `UpdateApplier`, `UpdateLayout`, `Sha256Digest`, `HandoffFacts`, `WindowsMessage`, `WorkingFolderCleaner`), tests `tests/OD.GitHubUpdater.Tests` (131 xUnit.v3 tests), manual restore `docs/OD.GitHubUpdater-Manual-Restore.md`; target application `OD.EditMediaInfo` (`E:\OD.EditMediaInfo`) with the built-in update integration on `master` (merge `10a2038` of `feature/github-updater`), releases `v3.1.0`, `v3.1.1` and `v3.1.2`.
 
@@ -23,9 +23,9 @@ All nine gates of LOT-002 are defined in `specs/002-installation/GATES-002.md`.
 | G-002-004 | AUTO | PASS | 2026-12-01T22:34:32 | Executor (layout/replacement coverage, incl. locked file) |
 | G-002-005 | AUTO | PASS | 2026-12-01T21:49:26 | Executor (bounded parent wait) |
 | G-002-006 | AUTO | PASS | 2026-12-01T21:49:26 | Executor (cleanup coverage) |
-| G-002-007 | HUMAN | TO TEST | 2026-12-01T23:08:32 to 2026-12-01T23:10:16 | Executor (real update observed, owner confirmation pending) |
-| G-002-008 | HUMAN | TO TEST | 2026-12-01T22:41:06 | Executor (lock defect fixed and covered, owner confirmation pending) |
-| G-002-009 | HUMAN | TO TEST | 2026-12-01T23:10:16 to 2026-12-01T23:11:50 | Executor (auxiliary mode and single-instance observed, owner confirmation pending) |
+| G-002-007 | HUMAN | PASS | 2026-12-01T23:08:32 to 2026-12-01T23:10:16 | Olivier Dahan (real update 3.1.1 → 3.1.2 executed and observed) |
+| G-002-008 | HUMAN | PASS | 2026-12-01T22:41:06 | Olivier Dahan (lock defect fixed and covered) |
+| G-002-009 | HUMAN | PASS | 2026-12-01T23:10:16 to 2026-12-01T23:11:50 | Olivier Dahan (auxiliary mode and single-instance observed) |
 
 ## Examination of requirements (REQ-002-001 to REQ-002-017)
 
@@ -78,11 +78,11 @@ None known at this stage. The real N to N+1 campaign on the 3.1.x line did not r
 
 ## Human acceptance
 
-The project owner is asked to confirm that LOT-002 is complete and may be set to `Closed`:
+The project owner confirmed that LOT-002 is complete and accepted the closure on 2026-12-01:
 
 - All six AUTO gates are `PASS` with executor evidence (`G-002-001` to `G-002-006`).
-- The real N to N+1 update has been executed on Windows x64 against real releases (`v3.1.0`, `v3.1.1`, `v3.1.2` line) and the observed behaviour was recorded in the gate notes.
-- The three HUMAN gates remain to be confirmed by the project owner: `G-002-007` (real N to N+1 update), `G-002-008` (main failure scenarios), `G-002-009` (auxiliary mode of a single-instance WPF application).
+- The real N to N+1 update has been executed on Windows x64 against the real releases of the `3.1.x` line (`v3.1.0`, `v3.1.1`, `v3.1.2`) and the observed behaviour was recorded in the gate notes: `G-002-007` (real update 3.1.1 → 3.1.2, renamed EXE, spaces/Unicode, backup kept, restart launched).
+- The three HUMAN gates were confirmed by the project owner at closure: `G-002-007` (real N to N+1 update), `G-002-008` (main failure scenarios), `G-002-009` (auxiliary mode of a single-instance WPF application).
 - Two findings remain open (`F-002-001`, `F-002-002`); the six others are resolved locally.
 
-On owner acceptance, `STATUS.md` will record `LOT-002` as `Closed` and LOT-003 may start.
+On acceptance, `STATUS.md` records `LOT-002` as `Closed` and LOT-003 may start.
