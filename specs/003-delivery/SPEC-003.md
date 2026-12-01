@@ -27,6 +27,7 @@ Turn the working library into a consumable V1 deliverable: complete test coverag
 - Short README covering integration, publication conventions and manual restore.
 - Pilot integration in an existing application of the project owner, including a real update from a public release.
 - License confirmation (MIT proposed) before publication.
+- A complete user guide with code examples for a CLI application and a WPF application, delivered both as a Markdown file and as a dark-mode HTML file.
 
 ## Out of scope
 
@@ -68,6 +69,10 @@ The package is integrated into an existing application of the project owner, ref
 ### REQ-003-008 — License
 
 The MIT license proposed by the specification is confirmed by the project owner before publication and included in the package and repository.
+
+### REQ-003-009 — Complete user guide
+
+A complete user guide is delivered as a Markdown file and as a dark-mode HTML file. It contains code examples for both a CLI application and a WPF application, covering configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, consistent with the integration examples and with the README.
 
 ## Important cases
 
