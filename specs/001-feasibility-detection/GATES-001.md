@@ -104,7 +104,10 @@ Common identification of the evaluated result: `OD.GitHubUpdater` at Git revisio
 ## G-001-009 — Handoff validated on a real single-file WPF EXE
 
 - Type: HUMAN
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: The project owner confirms, on a real self-contained single-file WPF EXE under Windows x64, that the auxiliary copy with the reserved argument starts neither the UI nor the activation of a first instance, as required by specification 6.2 to validate this handoff before freezing the LOT-002 implementation.
-- Comment (preparation, 2026-12-01T20:04:36, Git revision `9802796`): `samples/OD.GitHubUpdater.WpfDemo` treats the auxiliary mode in the STA `Main` before the single-instance mutex and the first-instance activation signal. Ready to run with `dotnet publish samples/OD.GitHubUpdater.WpfDemo -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true`, then, from a copy: a normal launch shows the window, a second launch while it runs activates the first instance, and a launch with `--od-update-apply` while the first instance runs must show no window, trigger no activation and exit with code 0. An executor run on 2026-12-01 published that single-file WPF EXE and launched it with `--od-update-apply`: exit code 0 after 684 ms. The verdict remains the project owner's.
+- Validated at: 2026-12-01T21:19:51
+- Validated by: Olivier Dahan
+- Evaluated result: Git revision `f3568e5` (WPF foreground fix committed), `samples/OD.GitHubUpdater.WpfDemo` published self-contained single-file win-x64 Release and run by the project owner from a spaced/Unicode folder copy.
+- Comment: Console output handed over by the project owner on 2026-12-01 after the foreground fix (`LockSetForegroundWindow` UNLOCK + `AttachThreadInput` + `SetWindowPos` TOPMOST→NOTOPMOST): 1st launch → window opens; 2nd launch while it runs → no second window, exit 0, first window brought to the foreground (`1st in front: True`); 3rd launch with `--od-update-apply` while the first instance runs → no window, no activation of the first instance, exit code 0, empty stderr, no lingering process. All three scenarios of specification 6.2 are satisfied on the real single-file WPF EXE.
