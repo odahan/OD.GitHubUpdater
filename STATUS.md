@@ -6,7 +6,7 @@ Sole authority on the current state of the lots of this project (SAW 3.2 §3). R
 |---|---|---|---|---|---|
 | LOT-001 | None | Feasibility and detection | Planned | None | Spec (13 requirements), findings (2 OPEN) and gates (7 AUTO, 2 HUMAN) defined; awaiting the human start decision |
 | LOT-002 | None | Installation | Planned | None | Spec (17 requirements), findings (2 OPEN) and gates (6 AUTO, 3 HUMAN) defined; depends on LOT-001 and on gate G-001-009 |
-| LOT-003 | None | Delivery | Planned | None | Spec (9 requirements), findings (1 OPEN) and gates (3 AUTO, 1 LLM, 3 HUMAN) defined; depends on LOT-001 and LOT-002 |
+| LOT-003 | None | Delivery | Planned | None | Spec (9 requirements), findings (1 OPEN) and gates (3 AUTO, 1 LLM, 4 HUMAN) defined; depends on LOT-001 and LOT-002 |
 
 ## Current summary — 2026-12-01T18:40:26
 

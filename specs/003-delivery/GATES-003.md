@@ -56,3 +56,10 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Status: TO TEST
 - Defined at: 2026-12-01
 - Condition: The project owner accepts the deliverables of specification section 8 (library sources, tests, NuGet package, integration examples, short README) and confirms the MIT license before publication, after review of the identified results of every other gate of this lot.
+
+## G-003-008 — User guide read and validated
+
+- Type: HUMAN
+- Status: TO TEST
+- Defined at: 2026-12-01T18:53:25
+- Condition: The project owner has read the complete user guide in both delivered forms (Markdown file and dark-mode HTML file) from beginning to end, and confirms that it covers configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, with correct code examples for both the CLI application and the WPF application, consistent with `README.md`, the integration examples and `REQ-003-009`; a validation without a full reading of the guide does not satisfy this gate.
