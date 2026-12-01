@@ -93,10 +93,13 @@ Common identification of the evaluated result: `OD.GitHubUpdater` at Git revisio
 ## G-001-008 — Real call to the GitHub API
 
 - Type: HUMAN
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: The project owner confirms that the demo application actually detects an update from a real public GitHub repository (stable release and expected asset) without blocking host startup.
-- Comment (preparation, 2026-12-01T20:04:36, Git revision `9802796`): ready to run with `dotnet publish samples/OD.GitHubUpdater.DemoHost -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true` and then `OD.GitHubUpdater.DemoHost.exe --owner=odahan --repo=OD.EditMediaInfo --asset=odmedia.exe --current=1.0.0 --check`. An executor run on 2026-12-01 against `GET https://api.github.com/repos/odahan/OD.EditMediaInfo/releases/latest` answered `STATUS=UpdateAvailable`, `UPDATE=1.0.0.0->3.0.2.0 https://github.com/odahan/OD.EditMediaInfo/releases/tag/v3.0.2`, and `--asset=absent.exe` answered `STATUS=UpToDate`. The verdict remains the project owner's.
+- Validated at: 2026-12-01T20:44:05
+- Validated by: Olivier Dahan
+- Evaluated result: Git revision `9802796`, `samples/OD.GitHubUpdater.DemoHost` published self-contained single-file win-x64 Release and run by the project owner from `samples\od.githubupdater.demohost\bin\release\net10.0\win-x64\OD.GitHubUpdater.DemoHost.exe` with `--owner=odahan --repo=OD.EditMediaInfo --asset=odmedia.exe --current=1.0.0 --check`.
+- Comment: Console output handed over by the project owner on 2026-12-01: `NORMAL-MODE`, then `STATUS=UpdateAvailable`, `UPDATE=1.0.0.0->3.0.2.0 https://github.com/odahan/OD.EditMediaInfo/releases/tag/v3.0.2`. The host emits its own startup line before the check runs, and in the WPF host the check is awaited after the window is shown (`MainWindow.OnLoaded`), so the startup is not blocked by the check. The detection comes from a real call to `GET https://api.github.com/repos/odahan/OD.EditMediaInfo/releases/latest`, whose latest release `v3.0.2` is stable (`draft: false`, `prerelease: false`) and carries the configured asset `odmedia.exe` with its size and SHA-256 digest. Executor preparation run on the same day: `--asset=absent.exe` answered `STATUS=UpToDate`, confirming the asset rule on real data.
 
 ## G-001-009 — Handoff validated on a real single-file WPF EXE
 
