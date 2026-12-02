@@ -6,9 +6,10 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 
 ## F-004-001 — Publication version against the delivery candidate
 
-- Status: OPEN
+- Status: PROMOTED TO DECISION
 - Found at: 2026-12-02 (lot start)
 - Finding: LOT-003 closed on candidate **1.0.0-rc.2**, whose package hash is recorded in `GATES-003.md` (`7ea574635a015bb5d8263143e6f493612299c5f51d2e6aad06736f074484dab6`). LOT-004 requires publishing version **1.0.0** (`SPEC-004.md`, objective and `REQ-004-002`), while `G-004-001` requires the rebuilt `.nupkg` to match the LOT-003 candidate hash. A package carrying a different version cannot match that hash, because the version is written in the `.nuspec` and in the archive. The source project currently declares `1.0.0-rc.2`, so the publication lot necessarily changes at least the package version.
+- Resolution: decision `D-004` (2026-12-02T12:26:00) replaced the literal candidate-hash criterion by content-level reproducibility from the approved revision.
 - Destinations: `LEDGER.md` (decision requested), `GATES-004.md` `G-004-001`, `REQ-004-001`.
 - Options submitted to the owner: (a) read "LOT-003 candidate" as the source revision accepted at LOT-003 closure and repacked as `1.0.0`, with reproducibility evidenced by two independent builds of the same revision compared byte for byte; (b) reword `G-004-001` through a new ledger decision so that the criterion is the compliance of the published package with the approved revision and metadata rather than a historical hash.
 
@@ -40,4 +41,12 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 - Found at: 2026-12-02T12:20:00
 - Finding: Two independent `dotnet pack` runs of the same revision produce packages whose SHA-256 differ (`B22A0ECA…` and `941E3CAE…`). The eight archive entries are byte-identical; only the ZIP entry timestamps differ, because NuGet stamps `_rels/.rels`, the `.nuspec`, `[Content_Types].xml` and the core-properties part with the pack time. A byte-for-byte hash equality can therefore only hold for two packs of the same revision produced at the same instant. A pack of a different revision also differs in the `.nuspec` `repository commit` attribute and in the assembly informational version that embeds that commit, so the revision must be fixed before packing the publication candidate.
 - Consequence: the literal hash criterion of `G-004-001` cannot be met even without the version change; content-level reproducibility is the achievable evidence. This reinforces `F-004-001`.
-- Destinations: `GATES-004.md` `G-004-001`, `F-004-001`.
+- Destinations: `GATES-004.md` `G-004-001`, `F-004-001`, `D-004`.
+
+## F-004-006 — Build output depends on the build directory
+
+- Status: RESOLVED LOCALLY
+- Found at: 2026-12-02T12:26:00
+- Finding: The library builds deterministically for a given directory — two clean rebuilds of revision `7d10a62` produced packages with the same eight archive entries and zero differing entry bytes. The assembly is not path-independent, however: the packaged `OD.GitHubUpdater.dll` embeds the absolute path of `OD.GitHubUpdater.pdb`, so a build of the same revision performed in another directory yields a different DLL and a different package hash. The frozen publication candidate `pack/OD.GitHubUpdater.1.0.0.nupkg` (built in `E:\OD.GitHubUpdater`) differs from the worktree rebuilds only by that embedded path and the PE timestamp derived from it.
+- Consequence: reproducibility evidence must name the build directory; a future hardening could enable deterministic source paths (`ContinuousIntegrationBuild` with a path map or an embedded/omitted PDB) so a third party can rebuild the published package anywhere. Out of scope for this lot, since the owner only asked for the publication.
+- Destinations: `GATES-004.md` `G-004-001`, future work.

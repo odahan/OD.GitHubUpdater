@@ -28,6 +28,16 @@ Durable decisions of this project and their reasons (SAW 3.2 §3). This file is 
 - Scope: LOT-003, G-003-006 and the license confirmation in G-003-007. Final V1 acceptance will be reviewed separately.
 - Source: Owner feedback on the WPF examples and guide, 2026-12-02.
 
+## D-004 — Reproducibility criterion of the published package
+
+- Date: 2026-12-02T12:26:00
+- Decided by: Olivier Dahan
+- Decision: The criterion of `G-004-001` becomes content-level reproducibility from the approved source revision: two independent packs of that revision must produce the same archive entries with identical bytes, the only tolerated differences being the ZIP entry timestamps, and the manifest must carry the approved metadata. The literal equality with the hash of the closed LOT-003 candidate is withdrawn.
+- Reason: `F-004-001` records that the closed candidate is `1.0.0-rc.2` while this lot publishes `1.0.0`, so the version embedded in the package must change; `F-004-005` records that NuGet stamps archive timestamps at pack time, so even two packs of the same revision never share a byte-identical hash. Content-level reproducibility is the strongest criterion that can actually be met, and it still ties the published bits to the approved revision.
+- Source: F-004-001, F-004-005
+- Related: G-004-001, REQ-004-001, LOT-004
+- Consequences: Scope = LOT-004 and the verdict of `G-004-001`; the previous gate condition is retained in `GATES-004.md` as a previous definition with `Replaced by: G-004-001`; no other gate, no rule and no closed lot is affected; the publication version stays `1.0.0` at revision `7d10a62`.
+
 ---
 
 A future decision will use the following form:
