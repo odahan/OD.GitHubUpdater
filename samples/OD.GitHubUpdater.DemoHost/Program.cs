@@ -102,7 +102,51 @@ if (args.Contains("--check"))
         Console.WriteLine($"DIAGNOSTIC={diagnostic}");
 }
 
+// LOT-003, G-003-005: console example checks, asks, installs and exits with the host in control.
+if (args.Contains("--update"))
+{
+    var updater = new GitHubUpdater(options);
+    var check = await updater.CheckAsync(force: true);
+
+    Console.WriteLine($"STATUS={check.Status}");
+    if (check.Diagnostic is { } diagnostic)
+        Console.WriteLine($"DIAGNOSTIC={diagnostic}");
+
+    if (check.Update is { } update)
+    {
+        Console.WriteLine($"UPDATE={update.CurrentVersion}->{update.RemoteVersion} {update.ReleaseUrl}");
+        Console.WriteLine($"A new version {update.RemoteVersion} is available (you have {update.CurrentVersion}). Update now? [y/N] ");
+
+        var answer = Console.ReadLine();
+        if (answer is "y" or "Y" or "yes" or "Yes" or "o" or "O" or "oui" or "OUI")
+        {
+            // canClose: called after download, before the auxiliary process; saving in-progress work
+            // would happen here. Authorizing shutdown (true) means the host must actually exit;
+            // the library never calls Environment.Exit. The auxiliary replaces and restarts on N+1.
+            var result = await updater.InstallAsync(update, canClose: () => true);
+            Console.WriteLine($"INSTALL={result.Status}");
+
+            return result.Status switch
+            {
+                InstallStatus.ReadyToExit => 0,   // host shuts itself down; auxiliary replaces + restarts
+                InstallStatus.Cancelled => 0,     // refused shutdown; initial EXE intact, no auxiliary
+                InstallStatus.Failed => WriteFailure(result.Diagnostic),
+                _ => 1,
+            };
+        }
+
+        // Later / no: nothing was downloaded; no EXE was modified.
+        Console.WriteLine("Update declined; nothing was downloaded or modified.");
+    }
+}
+
 return 0;
+
+static int WriteFailure(UpdateDiagnostic? diagnostic)
+{
+    Console.WriteLine($"ERROR={diagnostic}");
+    return 1;
+}
 
 static string? ReadOption(string[] args, string name)
 {
