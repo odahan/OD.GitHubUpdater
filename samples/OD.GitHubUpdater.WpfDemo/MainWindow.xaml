@@ -4,9 +4,9 @@
         Title="OD.GitHubUpdater WPF demo" Width="560" Height="260"
         Background="#1E1E1E" Foreground="#EEEEEE">
     <StackPanel Margin="24" VerticalAlignment="Center">
-        <TextBlock x:Name="TitleBlock"
-                   Text="OD.GitHubUpdater — single-file WPF host"
-                   FontSize="18" Foreground="#EEEEEE" />
+        <TextBlock Text="Hello, world!" FontSize="24" />
+        <TextBlock x:Name="VersionBlock" Margin="0,6,0,0"
+                   FontSize="14" Foreground="#CCCCCC" />
         <TextBlock x:Name="StatusBlock"
                    Text="Starting…"
                    Margin="0,16,0,0" FontSize="13" Foreground="#9CDCFE" />

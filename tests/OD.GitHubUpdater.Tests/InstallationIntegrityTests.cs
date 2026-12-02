@@ -70,7 +70,7 @@ public class InstallDigestTests
             "odmedia-gui.exe",
             new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),
             data.Length,
-            digest);
+            digest, "odahan", "OD.EditMediaInfo");
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class DownloadBoundTests
         var destination = NewDestination();
         try
         {
-            using var downloader = new UpdateDownloader(new TruncatedHandler(data), TimeSpan.FromSeconds(15));
+            using var downloader = new UpdateDownloader(new TruncatedHandler(data));
             var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
                 downloader.DownloadAsync(
                     new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),
@@ -270,7 +270,6 @@ public class DownloadBoundTests
         {
             using var downloader = new UpdateDownloader(
                 new StallingHandler(),
-                TimeSpan.FromSeconds(15),
                 downloadTimeout: TimeSpan.FromMilliseconds(250));
 
             var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
@@ -352,7 +351,7 @@ public class DownloadRedirectTests
         var destination = NewDestination();
         try
         {
-            using var downloader = new UpdateDownloader(handler, TimeSpan.FromSeconds(15));
+            using var downloader = new UpdateDownloader(handler);
             var digest = await downloader.DownloadAsync(
                 new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),
                 destination,
@@ -379,7 +378,7 @@ public class DownloadRedirectTests
         var destination = NewDestination();
         try
         {
-            using var downloader = new UpdateDownloader(handler, TimeSpan.FromSeconds(15));
+            using var downloader = new UpdateDownloader(handler);
             var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
                 downloader.DownloadAsync(
                     new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),
@@ -405,7 +404,7 @@ public class DownloadRedirectTests
         var destination = NewDestination();
         try
         {
-            using var downloader = new UpdateDownloader(handler, TimeSpan.FromSeconds(15));
+            using var downloader = new UpdateDownloader(handler);
             var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
                 downloader.DownloadAsync(
                     new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),
@@ -431,7 +430,7 @@ public class DownloadRedirectTests
         var destination = NewDestination();
         try
         {
-            using var downloader = new UpdateDownloader(handler, TimeSpan.FromSeconds(15));
+            using var downloader = new UpdateDownloader(handler);
             var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
                 downloader.DownloadAsync(
                     new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v3.1.1/odmedia-gui.exe"),

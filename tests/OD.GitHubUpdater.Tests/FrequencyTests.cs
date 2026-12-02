@@ -19,7 +19,7 @@ public class FrequencyTests
         Path.Combine(options.StateDirectory!, new GitHubUpdater(options).CreateStateStore().FileName);
 
     private static int StateFileCount(UpdateOptions options) =>
-        Directory.GetFiles(options.StateDirectory!).Length;
+        Directory.GetFiles(options.StateDirectory!, "*.state").Length;
 
     private static void WriteState(UpdateOptions options, string content)
     {

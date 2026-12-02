@@ -12,6 +12,22 @@ Durable decisions of this project and their reasons (SAW 3.2 §3). This file is 
 - Related: R-002, R-009, G-003-001, G-003-002, LOT-003
 - Consequences: Scope = future work and all affected results; no lot was closed, so no closed result is invalidated and no gate returns to `TO TEST`. Adds rule `R-009`. LOT-001 and LOT-002 need no action beyond using the same framework for their own tests.
 
+## D-002 — Keep release hardening and verification simple
+
+- Date: 2026-12-02T08:12:49
+- Decided by: Project owner
+- Decision: Apply the audit corrections, retain the simple V1 integration and operating model, and clarify or simplify requirements and gates when needed. Use one Windows verification command and focus human checks on visible behavior, the public pilot, and acceptance.
+- Source: Owner direction during the 2026-12-02 audit follow-up.
+- Scope: LOT-003 and affected detection and installation behavior. Keep the earlier lot closures and gate evidence as historical records. Recheck affected behavior on the current candidate before V1 acceptance.
+
+## D-003 — MIT license and public pilot approved
+
+- Date: 2026-12-02T09:03:37
+- Decided by: Olivier Dahan
+- Decision: Confirm the MIT license for OD.GitHubUpdater and authorize publication of the OD.EditMediaInfo pilot releases.
+- Scope: LOT-003, G-003-006 and the license confirmation in G-003-007. Final V1 acceptance will be reviewed separately.
+- Source: Owner feedback on the WPF examples and guide, 2026-12-02.
+
 ---
 
 A future decision will use the following form:

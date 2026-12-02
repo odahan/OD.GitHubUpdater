@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using System.Windows;
 using OD.GitHubUpdater;
 
@@ -5,34 +7,53 @@ namespace OD.GitHubUpdater.WpfDemo;
 
 public partial class MainWindow : Window
 {
-    private GitHubUpdater? _updater;
+    private readonly UpdateOptions _options;
+    private readonly GitHubUpdater _updater;
+    private readonly CancellationTokenSource _lifetime = new();
     private UpdateInfo? _update;
 
-    public MainWindow()
+    public MainWindow(UpdateOptions options)
     {
         InitializeComponent();
+        _options = options;
+        _updater = new GitHubUpdater(options);
+        Title += $" {typeof(MainWindow).Assembly.GetName().Version}";
         Loaded += OnLoaded;
+        Closed += (_, _) => _lifetime.Cancel();
     }
 
     /// <summary>The check runs after the window is shown and never blocks the startup.</summary>
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        StatusBlock.Text = "Checking for a new version…";
+        Loaded -= OnLoaded;
+        if (_options.Owner is null || _options.Repository is null || _options.AssetName is null)
+        {
+            StatusBlock.Text = "The application is ready.";
+            return;
+        }
 
-        _updater = new GitHubUpdater(App.Options);
-        var check = await _updater.CheckAsync();
+        StatusBlock.Text = "Checking for a new version…";
+        CheckResult check;
+        try
+        {
+            check = await _updater.CheckAsync(cancellationToken: _lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            return;
+        }
 
         StatusBlock.Text = check.Status switch
         {
             CheckStatus.NotDue => "No check is due yet (next automatic check respects CheckInterval).",
-            CheckStatus.UpToDate => "Up to date: no newer stable release with the expected asset.",
+            CheckStatus.UpToDate => "You are up to date.",
             CheckStatus.UpdateAvailable => string.Empty, // proposal shown below
             CheckStatus.Failed => "The check failed; the application keeps running.",
             _ => check.Status.ToString(),
         };
 
         DetailBlock.Text = check.Update is { } detail
-            ? $"You are using {detail.CurrentVersion}. Release: {detail.ReleaseUrl}"
+            ? $"Release: {detail.ReleaseUrl}"
             : check.Diagnostic?.ToString() ?? string.Empty;
 
         // Proposal: two answers, Update or Later. Automatic-check failure stays discreet; a manual
@@ -41,7 +62,7 @@ public partial class MainWindow : Window
         {
             _update = update;
             StatusBlock.Text =
-                $"Version {update.RemoteVersion} is available. You are using {update.CurrentVersion}. The application will restart.";
+                $"Version {update.RemoteVersion} is available. The application will restart after updating.";
             UpdateButton.Visibility = Visibility.Visible;
             LaterButton.Visibility = Visibility.Visible;
         }
@@ -53,7 +74,8 @@ public partial class MainWindow : Window
         UpdateButton.Visibility = Visibility.Collapsed;
         LaterButton.Visibility = Visibility.Collapsed;
         _update = null;
-        StatusBlock.Text = "Update postponed.";
+        DetailBlock.Text = string.Empty;
+        StatusBlock.Text = "Update postponed. You can continue using the app.";
     }
 
     /// <summary>
@@ -64,14 +86,18 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OnUpdateClick(object sender, RoutedEventArgs e)
     {
-        if (_update is not { } update || _updater is null)
+        if (_update is not { } update)
             return;
 
         UpdateButton.IsEnabled = false;
         LaterButton.IsEnabled = false;
         StatusBlock.Text = "Downloading and preparing update…";
 
-        var result = await _updater.InstallAsync(update, canClose: CanClose);
+        var result = await _updater.InstallAsync(update,
+            canClose: () => Dispatcher.Invoke(CanClose),
+            cancellationToken: _lifetime.Token);
+        if (_lifetime.IsCancellationRequested)
+            return;
 
         switch (result.Status)
         {

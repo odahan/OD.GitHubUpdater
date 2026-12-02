@@ -54,8 +54,8 @@ internal static class GitHubJson
     internal static GitHubRelease Parse(string payload)
     {
         var release = JsonSerializer.Deserialize<GitHubRelease>(payload, Options);
-        if (release is null)
-            throw new JsonException("The release document is empty.");
+        if (release is null || release.Assets is null || release.Assets.Any(static asset => asset is null))
+            throw new JsonException("The release document has no usable asset list.");
         return release;
     }
 }

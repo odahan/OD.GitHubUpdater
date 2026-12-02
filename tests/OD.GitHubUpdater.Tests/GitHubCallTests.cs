@@ -94,7 +94,7 @@ public class GitHubCallTests
         Assert.Contains("seconds", result.Diagnostic.Message, StringComparison.OrdinalIgnoreCase);
 
         // The attempt date is written even when the network attempt fails.
-        var stateFile = Assert.Single(Directory.GetFiles(options.StateDirectory!));
+        var stateFile = Assert.Single(Directory.GetFiles(options.StateDirectory!, "*.state"));
         Assert.Matches(@"attempt-[0-9a-f]{64}\.state", Path.GetFileName(stateFile));
     }
 

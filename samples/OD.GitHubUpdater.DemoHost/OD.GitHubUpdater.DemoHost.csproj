@@ -9,11 +9,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition="'$(EnableUpdaterTestSource)' == 'true'">
+    <DefineConstants>$(DefineConstants);UPDATE_TEST_SOURCE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableUpdaterTestSource)' == 'true'">
+    <Compile Include="..\Testing\LocalReleaseHandler.cs" Link="LocalReleaseHandler.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UpdaterPackageVersion)' == ''">
     <ProjectReference Include="..\..\src\OD.GitHubUpdater\OD.GitHubUpdater.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UpdaterPackageVersion)' != ''">
+    <PackageReference Include="OD.GitHubUpdater" Version="$(UpdaterPackageVersion)" />
   </ItemGroup>
 
 </Project>

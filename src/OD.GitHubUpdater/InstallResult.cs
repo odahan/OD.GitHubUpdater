@@ -29,10 +29,10 @@ public enum InstallStatus
     /// performs the replacement and the restart once the host has left.</summary>
     ReadyToExit,
 
-    /// <summary>The host refused to shut down (<see cref="Func{TResult}"/> returned <c>false</c>).
+    /// <summary>The caller cancelled the preparation or the host refused to shut down.
     /// The initial EXE is left intact and no auxiliary process is started.</summary>
     Cancelled,
 
-    /// <summary>The installation could not be prepared or executed; see the diagnostic.</summary>
+    /// <summary>The installation could not be prepared. See the diagnostic.</summary>
     Failed,
 }

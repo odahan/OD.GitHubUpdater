@@ -1,6 +1,6 @@
 namespace OD.GitHubUpdater;
 
-/// <summary>Nature of a check failure.</summary>
+/// <summary>Nature of a check or installation failure.</summary>
 public enum UpdateErrorCode
 {
     /// <summary>Missing or invalid configuration (<c>Owner</c>, <c>Repository</c>, <c>AssetName</c>, interval).</summary>
@@ -23,9 +23,17 @@ public enum UpdateErrorCode
 
     /// <summary>GitHub answered something that is not a usable release document.</summary>
     InvalidResponse,
+    /// <summary>A local file or directory could not be accessed, prepared or replaced.</summary>
+    FileSystemFailure,
+    /// <summary>An auxiliary process or the installed executable could not be launched.</summary>
+    ProcessLaunchFailure,
+    /// <summary>A concurrent update already holds the installation.</summary>
+    Busy,
+    /// <summary>Auxiliary mode was requested without a prepared update.</summary>
+    NoPendingUpdate,
 }
 
-/// <summary>Explicit, actionable description of a check failure.</summary>
+/// <summary>Explicit, actionable description of an update failure.</summary>
 public sealed class UpdateDiagnostic
 {
     private UpdateDiagnostic(UpdateErrorCode code, string message)
@@ -53,6 +61,13 @@ public sealed class UpdateDiagnostic
     internal static UpdateDiagnostic RepositoryNotFound(string message) => new(UpdateErrorCode.RepositoryNotFound, message);
 
     internal static UpdateDiagnostic InvalidResponse(string message) => new(UpdateErrorCode.InvalidResponse, message);
+
+    internal static UpdateDiagnostic FileSystemFailure(string message) => new(UpdateErrorCode.FileSystemFailure, message);
+    internal static UpdateDiagnostic ProcessLaunchFailure(string message) => new(UpdateErrorCode.ProcessLaunchFailure, message);
+    internal static UpdateDiagnostic Busy(string message) => new(UpdateErrorCode.Busy, message);
+
+    internal static UpdateDiagnostic NoPendingUpdate() =>
+        new(UpdateErrorCode.NoPendingUpdate, "There is no update waiting to be installed. You can open the app as usual.");
 
     /// <summary>Code and message, ready to be logged by the host.</summary>
     public override string ToString() => $"{Code}: {Message}";

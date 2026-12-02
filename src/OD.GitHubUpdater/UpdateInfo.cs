@@ -13,7 +13,9 @@ public sealed class UpdateInfo
         string assetName,
         Uri assetDownloadUrl,
         long assetSize,
-        string? assetDigest)
+        string? assetDigest,
+        string? owner = null,
+        string? repository = null)
     {
         CurrentVersion = currentVersion;
         RemoteVersion = remoteVersion;
@@ -22,7 +24,12 @@ public sealed class UpdateInfo
         AssetDownloadUrl = assetDownloadUrl;
         AssetSize = assetSize;
         AssetDigest = assetDigest;
+        Owner = owner;
+        Repository = repository;
     }
+
+    internal string? Owner { get; }
+    internal string? Repository { get; }
 
     /// <summary>Stable version of the running application.</summary>
     public Version CurrentVersion { get; }

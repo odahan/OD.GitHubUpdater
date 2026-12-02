@@ -3,97 +3,104 @@ using System.Text;
 
 namespace OD.GitHubUpdater.Internal;
 
-/// <summary>
-/// Shared naming, layout and hashing helpers for the working folder. The folder name is derived
-/// from the target EXE path so that one installation always maps to one predictable folder.
-/// </summary>
+/// <summary>Derives all updater paths from the installed executable and the attempt directory.</summary>
 internal static class UpdateLayout
 {
-    internal const string WorkingFolderPrefix = "OD.GitHubUpdater-";
+    internal const string WorkingFolderPrefix = ".odu-";
     internal const string HandoffFileName = "handoff.json";
     internal const string NewFileSuffix = ".new";
     internal const string BackupSuffix = ".od-backup";
+    internal const string CompletedFileName = "complete";
+    private const int MaxLaunchPathLength = 259;
 
     internal static string ComputeWorkingFolder(string executablePath)
     {
-        var fullPath = Path.GetFullPath(executablePath);
-        var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
-        return Path.Combine(directory, WorkingFolderPrefix + Sha256Hex(fullPath));
+        var path = Path.GetFullPath(executablePath);
+        var key = Sha256Hex(path.ToUpperInvariant())[..24];
+        return Path.Combine(Path.GetDirectoryName(path)!, WorkingFolderPrefix + key);
     }
 
-    internal static string ComputeBackupPath(string executablePath, string workingFolder)
-    {
-        var fileName = Path.GetFileNameWithoutExtension(executablePath);
-        return Path.Combine(workingFolder, fileName + BackupSuffix);
-    }
+    internal static string ComputeBackupPath(string executablePath, string workingFolder) =>
+        Path.Combine(workingFolder, Path.GetFileNameWithoutExtension(executablePath) + BackupSuffix);
 
-    internal static string Sha256Hex(string value)
-    {
-        var bytes = Encoding.UTF8.GetBytes(value);
-        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    }
+    internal static string AttemptName() => Guid.NewGuid().ToString("N")[..12];
+
+    internal static bool IsAttemptName(string name) =>
+        name.Length == 12 && name.All(Uri.IsHexDigit);
+
+    internal static string DownloadPath(string attempt) => Path.Combine(attempt, "payload" + NewFileSuffix);
+
+    internal static string RecoveryPath(string attempt) => Path.Combine(attempt, "previous" + BackupSuffix);
+
+    internal static bool LaunchPathFits(string path) => path.Length <= MaxLaunchPathLength;
+
+    internal static string Sha256Hex(string value) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     internal static string Sha256HexFile(string path)
     {
         using var stream = File.OpenRead(path);
-        using var hash = SHA256.Create();
-        return Convert.ToHexString(hash.ComputeHash(stream)).ToLowerInvariant();
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
-    /// <summary>True when the folder name is exactly the reserved prefix followed by a 64-hex hash.</summary>
-    internal static bool IsWorkingFolderName(string? name)
+    internal static bool SamePath(string actual, string expected) =>
+        Path.IsPathFullyQualified(actual) &&
+        string.Equals(Path.GetFullPath(actual), expected, StringComparison.OrdinalIgnoreCase);
+
+    internal static void RequireLocalExecutable(string path)
     {
-        if (string.IsNullOrEmpty(name) || !name.StartsWith(WorkingFolderPrefix, StringComparison.Ordinal))
-            return false;
-
-        var hash = name[WorkingFolderPrefix.Length..];
-        if (hash.Length != 64)
-            return false;
-
-        foreach (var c in hash)
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)
+            || path.StartsWith("//", StringComparison.Ordinal) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            if (!Uri.IsHexDigit(c))
-                return false;
+            throw new InvalidDataException("Updates require a Windows EXE on a local NTFS volume.");
         }
 
-        return true;
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) ||
+            !string.Equals(drive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Updates require a local NTFS volume. Network drives are unsupported.");
+        }
+
+        for (var directory = new DirectoryInfo(Path.GetDirectoryName(path)!); directory is not null; directory = directory.Parent)
+            RequirePlainEntry(directory.FullName, directory: true);
+
+        RequirePlainEntry(path, directory: false);
     }
 
-    /// <summary>True for UNC paths and their slash variants.</summary>
-    internal static bool IsNetworkPath(string path) =>
-        path.StartsWith(@"\\", StringComparison.Ordinal) ||
-        path.StartsWith("//", StringComparison.Ordinal);
-
-    /// <summary>True when the entry exists and is a reparse point (symlink, junction, mount point).</summary>
-    internal static bool IsReparsePoint(string path)
+    internal static void RequirePlainEntry(string path, bool directory, bool allowMissing = false)
     {
+        FileAttributes attributes;
         try
         {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            attributes = File.GetAttributes(path);
         }
-        catch
+        catch (FileNotFoundException) when (allowMissing)
         {
-            return false;
+            return;
         }
+        catch (DirectoryNotFoundException) when (allowMissing)
+        {
+            return;
+        }
+
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException($"The update path is a reparse point: '{path}'.");
+        if (((attributes & FileAttributes.Directory) != 0) != directory)
+            throw new InvalidDataException($"The update path has an unexpected file type: '{path}'.");
     }
 
-    /// <summary>True when the file sits directly in the given folder.</summary>
-    internal static bool IsInsideFolder(string filePath, string folder)
+    internal static FileStream? TryAcquire(string workspace)
     {
+        var path = Path.Combine(workspace, "lock");
+        RequirePlainEntry(path, directory: false, allowMissing: true);
         try
         {
-            var directory = Path.GetDirectoryName(Path.GetFullPath(filePath));
-            if (string.IsNullOrEmpty(directory))
-                return false;
-
-            return string.Equals(
-                Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                StringComparison.OrdinalIgnoreCase);
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
         {
-            return false;
+            return null;
         }
     }
 }

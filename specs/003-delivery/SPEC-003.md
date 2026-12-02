@@ -74,6 +74,10 @@ The MIT license proposed by the specification is confirmed by the project owner 
 
 A complete user guide is delivered as a Markdown file and as a dark-mode HTML file. It contains code examples for both a CLI application and a WPF application, covering configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, consistent with the integration examples and with the README.
 
+### Delivery verification (D-002)
+
+Run ./tests/Verify-Release.ps1 from PowerShell 7 on Windows x64. It builds the solution serially, runs xUnit, demonstrates a complete offline update and manual restore, and builds both examples against the produced package. This covers the repeatable checks in G-003-001 through G-003-003. The owner checks the example behavior, the real package-based pilot, the guide and the final V1 acceptance. Record each gate on the exact candidate reviewed.
+
 ## Important cases
 
 - Consumption of the package by a fresh application: restore without any production transitive dependency, no build warning of platform mismatch beyond the intended one.

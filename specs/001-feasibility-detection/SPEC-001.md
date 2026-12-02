@@ -94,6 +94,10 @@ Network operations are asynchronous and accept a `CancellationToken`. The public
 
 It must be demonstrated on Windows that a copy of the current EXE (self-contained single-file) placed in a separate working folder and launched with the reserved argument runs the library code without starting the host interface or business logic, then exits cleanly.
 
+### Delivery clarification (D-002)
+
+The 15-second deadline covers the headers and body. Limit the JSON body to 2 MiB. A malformed asset list yields a diagnostic, and a valid success response remains valid when it consumes the last quota unit. Record automatic attempts atomically and suppress concurrent automatic requests for the same installation. State-store failures may fall back to a normal check. The host can cancel a check.
+
 ## Important cases
 
 - Network unavailable, GitHub quota, timeout: `Failed` with diagnostic, host application usable, attempt date recorded.

@@ -1,221 +1,102 @@
-<#
-.SYNOPSIS
-  End-to-end automated update scenario of LOT-003 (gate G-003-003).
-
-.DESCRIPTION
-  Publishes two local versions (N = 1.0.0 current, N+1 = 1.1.0) of the DemoHost as
-  self-contained single-file Windows x64 EXEs, serves the N+1 asset through the
-  local release source, and drives the full passage: detection (UpdateAvailable),
-  consented download, integrity checks, auxiliary replacement, restart on N+1 and
-  backup of N present.
-
-  The host exits before the asynchronous auxiliary process finishes replacement and
-  restart, so the script waits on a bounded readiness condition (never a blind
-  sleep). Assertions cover process exit, resulting file hashes (SHA-256), backup
-  file, original path and local name preserved, restart of the new version on N+1,
-  bounded duration, no error output, no staged file left behind and no lingering
-  process.
-
-  Exit code 0 when every assertion holds, 1 otherwise.
-#>
+# Requires PowerShell 7 on Windows x64.
 [CmdletBinding()]
-param(
-    [string]$Configuration = 'Release',
-    [string]$Runtime = 'win-x64',
-    [int]$MaximumDurationSeconds = 90,
-    [int]$RestartTimeoutSeconds = 30
-)
+param([string]$OutputDirectory = [System.IO.Path]::GetTempPath())
 
 $ErrorActionPreference = 'Stop'
-
-$repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$project = Join-Path $repositoryRoot 'samples/OD.GitHubUpdater.DemoHost/OD.GitHubUpdater.DemoHost.csproj'
-$stageRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("OD.GitHubUpdater-e2e-local-" + [Guid]::NewGuid().ToString('N'))
-$publishCurrentDir = Join-Path $stageRoot 'v1'
-$publishNewDir = Join-Path $stageRoot 'v2'
-$workingDir = Join-Path $stageRoot 'working'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$project = Join-Path $root 'samples/OD.GitHubUpdater.DemoHost/OD.GitHubUpdater.DemoHost.csproj'
+$stage = Join-Path $OutputDirectory ("odu-e2e-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+$current = Join-Path $stage 'current'
+$next = Join-Path $stage 'next'
+$localFolder = 'Éditeur média'
+$padding = 'a' * [Math]::Max(1, 180 - $stage.Length - $localFolder.Length - 2)
+$install = Join-Path (Join-Path $stage $padding) $localFolder
 $exeName = 'OD.GitHubUpdater.DemoHost.exe'
-$processName = [System.IO.Path]::GetFileNameWithoutExtension($exeName)
-$failures = New-Object System.Collections.Generic.List[string]
+$target = Join-Path $install 'Éditeur média.exe'
+$marker = Join-Path $stage 'restarted.txt'
 
-function Assert-Condition([bool]$Condition, [string]$Message) {
-    if ($Condition) {
-        Write-Host "  PASS  $Message"
-    }
-    else {
-        Write-Host "  FAIL  $Message"
-        $failures.Add($Message) | Out-Null
-    }
+function Assert-Result([bool]$Condition, [string]$Message) {
+    if (-not $Condition) { throw "$Message. Evidence: $stage" }
+    Write-Host "PASS $Message"
 }
 
-function Get-Sha256([string]$Path) {
+function Invoke-Demo([string[]]$Arguments, [string]$Answer = '') {
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $target
+    $start.WorkingDirectory = $stage
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    if ($Answer -eq 'y') { $start.Environment['OD_DEMO_RESTART_MARKER'] = $marker }
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+
+    $process = [System.Diagnostics.Process]::Start($start)
     try {
-        if (-not (Test-Path -LiteralPath $Path)) { return $null }
-        return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
-    }
-    catch { return $null }
-}
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if ($Answer) { $process.StandardInput.WriteLine($Answer) }
+        $process.StandardInput.Close()
+        if (-not $process.WaitForExit(30000)) {
+            if (-not $process.HasExited) { $process.Kill($true) }
+            throw "The demo did not exit within 30 seconds. Evidence: $stage"
+        }
 
-function Wait-ForCondition([scriptblock]$Condition, [int]$TimeoutSeconds) {
-    $deadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
-    while ([DateTimeOffset]::UtcNow -lt $deadline) {
-        if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds 100
-    }
-    return [bool](& $Condition)
-}
-
-function Invoke-Host([string[]]$Arguments, [string]$RestartMarker) {
-    $exe = Join-Path $workingDir $exeName
-    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = $exe
-    $startInfo.UseShellExecute = $false
-    $startInfo.CreateNoWindow = $true
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    if ($Arguments -and $Arguments.Count -gt 0) {
-        $startInfo.Arguments = ($Arguments -join ' ')
-    }
-
-    $markerName = 'OD_DEMO_RESTART_MARKER'
-    $previousMarker = [Environment]::GetEnvironmentVariable($markerName)
-
-    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    try {
-        if ($RestartMarker) { [Environment]::SetEnvironmentVariable($markerName, $RestartMarker) }
-        $process = [System.Diagnostics.Process]::Start($startInfo)
+        $timeout = [TimeSpan]::FromSeconds(10)
+        return @{
+            ExitCode = $process.ExitCode
+            StdOut = $stdout.WaitAsync($timeout).GetAwaiter().GetResult()
+            StdErr = $stderr.WaitAsync($timeout).GetAwaiter().GetResult()
+        }
     }
     finally {
-        [Environment]::SetEnvironmentVariable($markerName, $previousMarker)
-    }
-
-    $standardOutput = $process.StandardOutput.ReadToEndAsync()
-    $standardError = $process.StandardError.ReadToEndAsync()
-
-    $completed = $process.WaitForExit($MaximumDurationSeconds * 1000)
-    if (-not $completed) { $process.Kill($true) }
-    $process.WaitForExit()
-    $stopwatch.Stop()
-
-    return [pscustomobject]@{
-        Completed  = $completed
-        ExitCode   = $(if ($completed) { $process.ExitCode } else { $null })
-        DurationMs = $stopwatch.ElapsedMilliseconds
-        StdOut     = $standardOutput.GetAwaiter().GetResult()
-        StdErr     = $standardError.GetAwaiter().GetResult()
+        $process.Dispose()
     }
 }
 
-Write-Host "Publishing the DemoHost as a self-contained single-file EXE ($Runtime, $Configuration)..."
-dotnet publish $project -c $Configuration -r $Runtime --self-contained true -p:PublishSingleFile=true -o $publishCurrentDir
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
-
-dotnet publish $project -c $Configuration -r $Runtime --self-contained true -p:PublishSingleFile=true -p:Version=1.1.0 -o $publishNewDir
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
-
-New-Item -ItemType Directory -Force -Path $workingDir | Out-Null
-$originalCurrentPath = Join-Path $publishCurrentDir $exeName
-$targetFullPath = [System.IO.Path]::GetFullPath((Join-Path $workingDir $exeName))
-Copy-Item $originalCurrentPath $targetFullPath
-
-$assetPath = Join-Path $publishNewDir $exeName
-
-$originalCurrentHash = Get-Sha256 $originalCurrentPath
-$assetHash = Get-Sha256 $assetPath
-
-# Reserved working folder: installation folder + "OD.GitHubUpdater-" + SHA-256(UTF-8 full target path, lowercase hex).
-$expectedWorkingFolderName = 'OD.GitHubUpdater-' + [System.BitConverter]::ToString(
-    [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($targetFullPath))
-).Replace('-', '').ToLowerInvariant()
-$workingFolderPath = Join-Path $workingDir $expectedWorkingFolderName
-$backupName = [System.IO.Path]::GetFileNameWithoutExtension($exeName) + '.od-backup'
-$backupPath = Join-Path $workingFolderPath $backupName
-$stagedNewPath = Join-Path $workingFolderPath ($exeName + '.new')
-$restartMarkerPath = Join-Path $stageRoot 'restarted.marker'
-
-Write-Host ''
-Write-Host 'Local-source end-to-end update: detection, consent, install, replacement, restart on N+1.'
-$hostRun = Invoke-Host -Arguments @(
-    ('--e2e-local=1'),
-    ('--e2e-asset-path="' + $assetPath + '"'),
-    ('--e2e-current=1.0.0'),
-    ('--e2e-remote=1.1.0')
-) -RestartMarker $restartMarkerPath
-
-Write-Host "  Host exit code: $($hostRun.ExitCode)"
-Assert-Condition $hostRun.Completed "the host exits within $MaximumDurationSeconds seconds"
-Assert-Condition ($hostRun.ExitCode -eq 0) "exit code is 0 (actual: $($hostRun.ExitCode))"
-Assert-Condition ($hostRun.StdOut -match 'E2E_STATUS=UpdateAvailable') 'the local release source answered UpdateAvailable'
-Assert-Condition ($hostRun.StdOut -match 'E2E_UPDATE=1\.0\.0\.0->1\.1\.0\.0') 'the update candidate 1.0.0.0->1.1.0.0 was produced'
-Assert-Condition ($hostRun.StdOut -match 'E2E_RESULT=ReadyToExit') 'the install preparation reached ReadyToExit'
-Assert-Condition ($hostRun.StdErr -eq '') 'no error output is produced'
-Assert-Condition ($hostRun.DurationMs -lt ($MaximumDurationSeconds * 1000)) "duration is bounded ($($hostRun.DurationMs) ms)"
-
-Write-Host ''
-Write-Host 'Waiting for the asynchronous auxiliary process to complete replacement and restart (bounded readiness).'
-$ready = Wait-ForCondition -TimeoutSeconds $RestartTimeoutSeconds -Condition {
-    (Test-Path -LiteralPath $backupPath) -and
-    (Test-Path -LiteralPath $targetFullPath) -and
-    ((Get-Sha256 $targetFullPath) -eq $assetHash) -and
-    (-not (Test-Path -LiteralPath $stagedNewPath)) -and
-    (Test-Path -LiteralPath $restartMarkerPath)
+foreach ($build in @(@{ Version = '1.0.0'; Output = $current }, @{ Version = '1.1.0'; Output = $next })) {
+    dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:EnableUpdaterTestSource=true "-p:Version=$($build.Version)" -o $build.Output
+    if ($LASTEXITCODE -ne 0) { throw "Demo publication failed. Evidence: $stage" }
 }
-Assert-Condition $ready "auxiliary replacement and restart completed within $RestartTimeoutSeconds seconds"
+New-Item -ItemType Directory -Force -Path $install | Out-Null
+Copy-Item -LiteralPath (Join-Path $current $exeName) -Destination $target
+$asset = Join-Path $next $exeName
+$before = (Get-FileHash -LiteralPath $target).Hash
+$expected = (Get-FileHash -LiteralPath $asset).Hash
+$arguments = @('--local-update', "--local-asset=$asset", "--local-state=$(Join-Path $stage 'state')")
 
-Write-Host ''
-Write-Host 'Restart on N+1: the installed EXE is started again in normal mode.'
-if (Test-Path -LiteralPath $restartMarkerPath) {
-    $restarted = (Get-Content -LiteralPath $restartMarkerPath -Raw).Trim()
-    $restartedParts = $restarted -split '\|', 2
-    $restartedPath = $restartedParts[0]
-    $restartedVersion = $(if ($restartedParts.Count -gt 1) { $restartedParts[1] } else { '' })
-    Assert-Condition ($restartedPath -eq $targetFullPath) "restarted process runs the original installed path ($restartedPath)"
-    Assert-Condition ($restartedVersion -eq '1.1.0.0') "restarted process is N+1 assembly version 1.1.0.0 (actual: $restartedVersion)"
+$auxiliary = Invoke-Demo -Arguments @('--od-update-apply')
+Assert-Result ($auxiliary.ExitCode -ne 0 -and $auxiliary.StdErr -match '^NoPendingUpdate: There is no update waiting to be installed\.' -and $auxiliary.StdOut -eq '') 'Auxiliary invocation without a handoff reports no pending update and skips normal startup'
+
+$declined = Invoke-Demo -Arguments $arguments -Answer 'n'
+Assert-Result ($declined.ExitCode -eq 0 -and $declined.StdOut -match 'Update postponed') 'The console demo presents the release and accepts refusal'
+Assert-Result (((Get-FileHash -LiteralPath $target).Hash -eq $before) -and @(Get-ChildItem -LiteralPath $install -Directory -Force).Count -eq 0) 'Refusal leaves the EXE unchanged and creates no staging directory'
+
+$accepted = Invoke-Demo -Arguments $arguments -Answer 'y'
+Assert-Result ($accepted.ExitCode -eq 0 -and $accepted.StdOut -match 'ReadyToExit') "The consented installation prepares the handoff ($($accepted.StdErr))"
+
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
+$restart = $null
+do {
+    if (Test-Path -LiteralPath $marker) {
+        $restart = Get-Content -LiteralPath $marker -Raw -ErrorAction SilentlyContinue
+    }
+    if ($restart -match '\|1\.1\.0\.0\|.*\|\d+$') { break }
+    Start-Sleep -Milliseconds 100
+} while ($timer.Elapsed.TotalSeconds -lt 30)
+
+$parts = $restart -split '\|'
+Assert-Result ($parts.Count -eq 4 -and ($parts[0..2] -join '|') -eq "$target|1.1.0.0|$stage") 'Version 1.1.0 restarted at the original executable path and working directory'
+Assert-Result ((Get-FileHash -LiteralPath $target).Hash -eq $expected) 'The installed EXE matches the release SHA-256'
+$backups = @(Get-ChildItem -LiteralPath $install -Filter '*.od-backup' -Recurse -File -Force)
+Assert-Result ($backups.Count -eq 1 -and (Get-FileHash -LiteralPath $backups[0].FullName).Hash -eq $before) 'The only backup matches the previous EXE'
+Assert-Result (@(Get-ChildItem -LiteralPath $install -Filter '*.new' -Recurse -File -Force).Count -eq 0) 'Replacement consumed the staged EXE'
+
+$restarted = Get-Process -Id ([int]$parts[3]) -ErrorAction SilentlyContinue
+if ($restarted -and $restarted.Path -eq $target) {
+    Assert-Result ($restarted.WaitForExit(5000)) 'The restarted console host exited normally'
 }
-else {
-    Assert-Condition $false 'restarted process marker was written'
-    Assert-Condition $false 'restarted process is N+1 assembly version 1.1.0.0'
-}
-
-$noLingering = Wait-ForCondition -TimeoutSeconds $RestartTimeoutSeconds -Condition {
-    @(Get-Process -Name $processName -ErrorAction SilentlyContinue).Count -eq 0
-}
-Assert-Condition $noLingering "no $processName process is left behind"
-$lingering = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
-if ($lingering.Count -gt 0) { $lingering | Stop-Process -Force }
-
-Write-Host ''
-Write-Host 'Post-update state: original path and local name preserved, backup of N present, installed file is N+1.'
-
-Assert-Condition (Test-Path -LiteralPath $targetFullPath) 'the original EXE path is preserved'
-Assert-Condition ([System.IO.Path]::GetFileName($targetFullPath) -ceq $exeName) 'the local file name is preserved'
-Assert-Condition (Test-Path -LiteralPath $workingFolderPath) "reserved working folder $expectedWorkingFolderName exists"
-
-$installedHash = Get-Sha256 $targetFullPath
-Assert-Condition ($installedHash -eq $assetHash) "installed file SHA-256 is the N+1 asset ($installedHash)"
-Assert-Condition ($installedHash -ne $originalCurrentHash) 'installed file is no longer N'
-
-if (Test-Path -LiteralPath $backupPath) {
-    $backupHash = Get-Sha256 $backupPath
-    Assert-Condition $true "backup of the previous version is present at $backupPath"
-    Assert-Condition ($backupHash -eq $originalCurrentHash) "backup SHA-256 is N original ($backupHash)"
-}
-else {
-    Assert-Condition $false "backup of the previous version is present at $backupPath"
-    Assert-Condition $false "backup SHA-256 is N original"
-}
-
-$leftovers = @(Get-ChildItem -Force -Recurse $workingDir | Where-Object { $_.Name -like '*.new' })
-Assert-Condition ($leftovers.Count -eq 0) 'no staged .new file is left behind'
-
-Write-Host ''
-Remove-Item -Recurse -Force $stageRoot -ErrorAction SilentlyContinue
-
-if ($failures.Count -gt 0) {
-    Write-Host "$($failures.Count) assertion(s) failed:" -ForegroundColor Red
-    $failures | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
-    exit 1
-}
-
-Write-Host 'All local update assertions passed.' -ForegroundColor Green
-exit 0
+Copy-Item -LiteralPath $backups[0].FullName -Destination $target -Force
+Assert-Result ((Get-FileHash -LiteralPath $target).Hash -eq $before) 'Manual restoration returns the previous EXE'
+Write-Host "Evidence: $stage"

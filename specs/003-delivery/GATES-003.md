@@ -8,6 +8,23 @@ The gates below are defined before any `Planned` transition. Any change after `I
 
 - Type: AUTO
 - Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Run the xUnit stage of tests/Verify-Release.ps1 on Windows x64. Keep the result and explain any skipped Windows fixture.
+
+- Tested at: 2026-12-02T08:19:46
+- Evaluated result: 1.0.0-rc.1, working tree based on bab7566, verification run artifacts/odu-verify-c483061a.
+- Evidence: Windows x64, SDK 10.0.404. Build succeeded with zero warnings and zero errors. xUnit: 142 passed, zero failed, one skipped because this Windows environment did not permit creating the test junction.
+
+- RC2 recheck at 2026-12-02T09:09:35: The solution rebuilt with zero warnings and zero errors. xUnit passed 142 tests with zero failures and one skipped junction fixture. Run: artifacts/odu-verify-eae2106f.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
+
+- Type: AUTO
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: `dotnet test` completes successfully for the whole suite, covering every deterministic scenario of specification 7 table (versions equal/older/prerelease/invalid, refusal without download, network failures with diagnostic, cancelled/incomplete download and wrong hash with an unchanged EXE, host refusal without auxiliary start, renamed EXE and spaces/Unicode paths, unwritable folder, full disk, concurrent instance, locked EXE, restart failure without false success, cleanup preserving safety files, auxiliary mode without UI).
 - Method: `dotnet test` on the solution in CI-like conditions on Windows x64, output log retained as evidence, with a coverage report identifying the tested scenario mapping.
@@ -16,7 +33,26 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Result: PASS
 - Evidence: `dotnet test OD.GitHubUpdater.slnx` → 131/131 passed, 0 failed, 0 ignored; full suite green at working tree before any LOT-003 delivery change.
 
+</details>
+
 ## G-003-002 — Package without production dependency
+
+- Type: AUTO
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Build the package and compile both samples against it from the local feed. Verify the net10.0 manifest has zero production dependencies.
+
+- Tested at: 2026-12-02T08:19:46
+- Evaluated result: 1.0.0-rc.1, working tree based on bab7566, verification run artifacts/odu-verify-c483061a.
+- Evidence: The package manifest declares zero production dependencies and contains the library, XML API docs, README and license text. Both samples built from the candidate feed through PackageReference. SHA-256: dcfc1eedde68799d98f08c649ae98f25b6a05bf8670572da337043cfb502ae6c.
+
+- RC2 recheck at 2026-12-02T09:09:35: Both examples compiled against the local package. Package SHA-256: 7ea574635a015bb5d8263143e6f493612299c5f51d2e6aad06736f074484dab6. Run: artifacts/odu-verify-eae2106f.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: AUTO
 - Status: PASS
@@ -28,7 +64,26 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Result: PASS
 - Evidence: `dotnet pack` → `E:\OD.GitHubUpdater\pack\OD.GitHubUpdater.1.0.0.nupkg`; demo restore graph empty of production dependencies; nuspec content as produced.
 
+</details>
+
 ## G-003-003 — Real update between two single-file versions
+
+- Type: AUTO
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Run the local single-file scenario and verify refusal, original-path relaunch, SHA-256 of the installed EXE and backup, and manual restore.
+
+- Tested at: 2026-12-02T08:19:46
+- Evaluated result: 1.0.0-rc.1, working tree based on bab7566, verification run artifacts/odu-verify-c483061a.
+- Evidence: The local 1.0.0 to 1.1.0 scenario passed under a renamed EXE, spaces, Unicode and a 198-character installed EXE path. It covered refusal without staging, verified replacement and backup SHA-256, restart at the original path and working directory, and manual restore. A separate local failure run confirmed the restart diagnostic and the preserved previous EXE with an invalid executable fixture.
+
+- RC2 recheck at 2026-12-02T09:09:35: The local single-file update, refusal, restart and restore all passed. Calling the installed executable in auxiliary mode reported NoPendingUpdate and skipped normal startup. Run: artifacts/odu-verify-eae2106f.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: AUTO
 - Status: PASS
@@ -40,7 +95,26 @@ The gates below are defined before any `Planned` transition. Any change after `I
 - Result: PASS
 - Evidence: `tests/e2e/Invoke-LocalUpdateDemo.ps1` → all assertions passed; local release source `samples/OD.GitHubUpdater.DemoHost/LocalReleaseHandler.cs`; E2E wiring in `samples/OD.GitHubUpdater.DemoHost/Program.cs`; auxiliary branch calls `GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false)`; `dotnet test OD.GitHubUpdater.slnx` → 131/131 green; LOT-001 handoff regression `tests/e2e/Invoke-HandoffDemo.ps1` → all assertions passed.
 
+</details>
+
 ## G-003-004 — Documentation compliance review
+
+- Type: LLM
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Read the README and Markdown/HTML guide against the public API and examples. Verify that setup, release, shutdown, error reporting and restore instructions agree.
+
+- Tested at: 2026-12-02T08:19:46
+- Evaluated result: 1.0.0-rc.1, working tree based on bab7566, verification run artifacts/odu-verify-c483061a.
+- Evidence: The README and guide describe the public API consumed by the two sample builds, including startup, consent, callback dispatch, shutdown, publication, and recovery. The rendered HTML body matches the Markdown guide.
+
+- RC2 recheck at 2026-12-02T09:09:35: The validated guides are unchanged. The RC2 presentation changes preserve the described entry-point, consent and restart flow. Run: artifacts/odu-verify-eae2106f.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: LLM
 - Status: PASS
@@ -78,30 +152,110 @@ Notable observations (do not affect the verdict on reviewed scope):
 - WPF example's `MainWindow` currently checks and displays status + release URL; full proposal / `canClose` / shutdown flow functional validation is separately tracked by **G-003-005 (HUMAN)**, outside this documentation-consistency gate. 
 - Spec §4.4/5.3 use `CanCloseAsync`/`ConfirmUpdateAsync`; console uses `canClose: () => true` in its automated E2E mode; host-provided callbacks are host adaptable per spec.
 
+</details>
+
 ## G-003-005 — WPF and console examples functional
+
+- Type: HUMAN
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Run the console and WPF examples. Verify Later, Update and host-controlled shutdown. The WPF auxiliary launch must skip normal UI and instance activation.
+- Owner observation: The local WPF update reached 1.1.0. The owner requested clearer messages when the auxiliary mode is invoked without a pending update and when the updated demo opens again. The revised presentation was tested by the owner.
+
+- Retest build: RC2 WPF sample, versions 1.0.0 and 1.1.0, artifacts/lot003-wpf-rc2-e277dd5f. An auxiliary launch of the installed executable reports No update pending. The restarted window shows the application is ready.
+
+- Validated at: 2026-12-02T09:22:41
+- Validated by: Olivier Dahan
+- Owner evidence: Auxiliary mode reports no pending update. The WPF demo offers the update, installs it after consent and opens again in the ready state. The owner accepted this gate and asked that the welcome page display the running version without requiring another validation. The welcome page update compiled without warnings and was staged in artifacts/lot003-wpf-welcome-3e313d88.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01
 - Condition: The project owner confirms that the WPF example handles the auxiliary mode in the true STA entry point before bootstrap (no UI nor first-instance activation during auxiliary runs), that its proposal/`canClose`/shutdown flow behaves as specified, and that the console example checks, asks, installs and exits with the host in control.
 
+</details>
+
 ## G-003-006 — Pilot integration with a real update
+
+- Type: HUMAN
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Using the candidate NuGet package, update an existing app between two public GitHub releases. Record the app versions, package version, relaunch and backup.
+- Preparation: The OD.EditMediaInfo CLI and GUI pin OD.GitHubUpdater 1.0.0-rc.2. Released v3.1.3 (27cfd01) and v3.1.4 (9638ea3), and verified the GitHub SHA-256 and size for all four assets. GitHub designated v3.1.4 as latest.
+- Local proof: Downloaded the public v3.1.3 CLI asset and ran the real update from public GitHub Releases. Verified the v3.1.4 installed hash, the auxiliary restart marker, and the v3.1.3 backup hash. The relaunched CLI reported its normal redirected-terminal limitation. Evidence: artifacts/odmedia-pilot-3.1.3-3.1.4/public-cli-00610a29/update.log.
+- Human check: The GUI copy of v3.1.3 is ready in artifacts/odmedia-pilot-3.1.3-3.1.4/GUI validation. The owner confirmed that the manual Help command finds the newer version. Installation was deferred while checking whether startup should show a dialog. In v3.1.3, a due startup check runs in the background and changes the Help menu label when an update is found. The manual command is the intended way to open the installation dialog. Owner confirmation of the GUI installation remains pending.
+- Related owner validation at 2026-12-02T09:37:09 (Olivier Dahan): The separate local preview (artifacts/odmedia-banner-preview-fffb436d) passed the visible update notice test. The owner confirmed the banner and matching Help status. This preview did not replace the published pilot assets.
+- Follow-up at 2026-12-02T09:46:11. The owner removed v3.1.4 from the public releases and kept v3.1.3 as latest. The prior v3.1.3 to v3.1.4 CLI run remains historical evidence. The owner requested cleanup of generated test artifacts; the paths above are historical. OD.EditMediaInfo v3.1.5 (5a9e5a1), with the update banner and the offline HTML manual in Help, is prepared locally as the next release candidate. The remaining GUI installation requires a published successor.
+- Follow-up at 2026-12-02T09:49:40. The owner authorized v3.1.5 publication. Tag v3.1.5 points to 5a9e5a1 and GitHub designates it as the latest stable release. Both public asset sizes and SHA-256 digests match the reviewed binaries. A freshly downloaded public v3.1.3 CLI updated to v3.1.5. The restart marker, installed SHA-256 and previous-version backup SHA-256 were verified. The restarted command emitted its standard redirected-terminal notice. Temporary pilot files were removed. The owner GUI confirmation remains pending.
+
+- Validated at: 2026-12-02T09:51:20
+- Validated by: Olivier Dahan
+- Owner evidence: Confirmed the real OD.EditMediaInfo v3.1.3 to v3.1.5 graphical update. The earlier CLI verification independently confirmed restart and backup.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01
 - Condition: The project owner confirms that an existing application of theirs references the package without any production transitive NuGet dependency and performed a real update between two published versions of its public repository, from detection to relaunch, with backup present.
 
+</details>
+
 ## G-003-007 — Acceptance of the V1 deliverables
+
+- Type: HUMAN
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: After the other gates, accept the candidate and confirm the MIT license before publication.
+- License: Confirmed by Olivier Dahan in D-003. V1 acceptance remains pending.
+
+- Validated at: 2026-12-02T09:53:27
+- Validated by: Olivier Dahan
+- Evidence: The owner explicitly accepted the V1 deliverables after reviewing the convergence and validating the graphical pilot. MIT was confirmed in D-003.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01
 - Condition: The project owner accepts the deliverables of specification section 8 (library sources, tests, NuGet package, integration examples, short README) and confirms the MIT license before publication, after review of the identified results of every other gate of this lot.
 
+</details>
+
 ## G-003-008 — User guide read and validated
+
+- Type: HUMAN
+- Status: PASS
+- Defined at: 2026-12-02
+- Decision: D-002
+- Condition: Read the complete guide in both delivered formats and confirm the console and WPF instructions are usable.
+
+- Validated at: 2026-12-02T09:03:37
+- Validated by: Olivier Dahan
+- Evidence: The owner confirmed step 2 after reviewing the Markdown and dark HTML guides. Markdown SHA-256: 305dc565bb42f98ec6747fa3478bb84f43b7786d449820fcc8146b3eaf4f32ea. HTML SHA-256: 5a301e97da680c242335af81e8a4906730f1d969fb12d271d634090eeac456df.
+
+### Test history
+
+<details>
+<summary>Previous definition and evidence</summary>
 
 - Type: HUMAN
 - Status: TO TEST
 - Defined at: 2026-12-01T18:53:25
 - Condition: The project owner has read the complete user guide in both delivered forms (Markdown file and dark-mode HTML file) from beginning to end, and confirms that it covers configuration, auxiliary mode handling, check, update proposal, installation, host callbacks and error reporting, with correct code examples for both the CLI application and the WPF application, consistent with `SAW-Bootstrap-Readme.md`, the integration examples and `REQ-003-009`; a validation without a full reading of the guide does not satisfy this gate.
+
+</details>

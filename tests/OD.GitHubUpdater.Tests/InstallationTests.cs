@@ -53,29 +53,17 @@ public class InstallationDownloadTests
         }
     }
 
-    private static UpdateOptions OptionsWithHandler(HttpMessageHandler handler)
-    {
-        return new UpdateOptions
-        {
-            Owner = "odahan",
-            Repository = "OD.EditMediaInfo",
-            AssetName = "OD.EditMediaInfo.exe",
-            CurrentVersion = new Version(1, 0, 0, 0),
-            StateDirectory = TestOptions.NewStateDirectory(),
-            HttpMessageHandler = handler,
-        };
-    }
-
     [Fact]
     public async Task Download_happy_path_writes_file_and_returns_matching_digest()
     {
         var data = Encoding.UTF8.GetBytes("fake-update-payload");
         var expectedDigest = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
         var handler = FakeDownloadHandler.ReturningBytes(data);
-        var options = OptionsWithHandler(handler);
 
-        var dest = Path.Combine(options.StateDirectory!, "update.new");
-        using var downloader = new UpdateDownloader(handler, options.MetadataTimeout);
+        using var installation = new TestInstallation();
+        var staging = Path.GetDirectoryName(installation.Executable)!;
+        var dest = Path.Combine(staging, "update.new");
+        using var downloader = new UpdateDownloader(handler);
         var digest = await downloader.DownloadAsync(
             new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v1.0.0/OD.EditMediaInfo.exe"),
             dest,
@@ -93,13 +81,14 @@ public class InstallationDownloadTests
     public async Task Download_forbidden_host_is_refused_before_any_request()
     {
         var handler = FakeDownloadHandler.ReturningBytes([]);
-        var options = OptionsWithHandler(handler);
-        using var downloader = new UpdateDownloader(handler, options.MetadataTimeout);
+        using var installation = new TestInstallation();
+        var staging = Path.GetDirectoryName(installation.Executable)!;
+        using var downloader = new UpdateDownloader(handler);
 
         var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
             downloader.DownloadAsync(
                 new Uri("https://evil.example.com/update.exe"),
-                Path.Combine(options.StateDirectory!, "update.new"),
+                Path.Combine(staging, "update.new"),
                 null,
                 CancellationToken.None));
 
@@ -112,18 +101,19 @@ public class InstallationDownloadTests
     {
         var data = Encoding.UTF8.GetBytes("small");
         var handler = FakeDownloadHandler.ReturningWithContentLength(data, 2L * 1024 * 1024 * 1024); // 2 GiB
-        var options = OptionsWithHandler(handler);
-        using var downloader = new UpdateDownloader(handler, options.MetadataTimeout);
+        using var installation = new TestInstallation();
+        var staging = Path.GetDirectoryName(installation.Executable)!;
+        using var downloader = new UpdateDownloader(handler);
 
         var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() =>
             downloader.DownloadAsync(
                 new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v1.0.0/OD.EditMediaInfo.exe"),
-                Path.Combine(options.StateDirectory!, "update.new"),
+                Path.Combine(staging, "update.new"),
                 null,
                 CancellationToken.None));
 
         Assert.Equal(UpdateErrorCode.NetworkFailure, ex.Diagnostic.Code);
-        Assert.False(File.Exists(Path.Combine(options.StateDirectory!, "update.new")));
+        Assert.False(File.Exists(Path.Combine(staging, "update.new")));
     }
 
     [Fact]
@@ -131,15 +121,16 @@ public class InstallationDownloadTests
     {
         var data = Enumerable.Range(0, 100).SelectMany(i => BitConverter.GetBytes(i)).ToArray();
         var handler = FakeDownloadHandler.ReturningBytes(data);
-        var options = OptionsWithHandler(handler);
-        using var downloader = new UpdateDownloader(handler, options.MetadataTimeout);
+        using var installation = new TestInstallation();
+        var staging = Path.GetDirectoryName(installation.Executable)!;
+        using var downloader = new UpdateDownloader(handler);
 
         var reported = new List<long>();
         var progress = new CapturingProgress(reported.Add);
 
         await downloader.DownloadAsync(
             new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v1.0.0/OD.EditMediaInfo.exe"),
-            Path.Combine(options.StateDirectory!, "update.new"),
+            Path.Combine(staging, "update.new"),
             progress,
             CancellationToken.None);
 
@@ -158,7 +149,7 @@ public class InstallationDownloadTests
 /// <summary>Gate G-002-002 — consent and shutdown consultation.</summary>
 public class InstallationConsentTests
 {
-    private static UpdateOptions OptionsWithHandler(HttpMessageHandler handler)
+    private static UpdateOptions OptionsWithHandler(HttpMessageHandler handler, string executable)
     {
         return new UpdateOptions
         {
@@ -168,6 +159,7 @@ public class InstallationConsentTests
             CurrentVersion = new Version(1, 0, 0, 0),
             StateDirectory = TestOptions.NewStateDirectory(),
             HttpMessageHandler = handler,
+            ExecutablePathOverride = executable,
         };
     }
 
@@ -176,7 +168,8 @@ public class InstallationConsentTests
     {
         var data = Encoding.UTF8.GetBytes("fake-update-payload");
         var handler = InstallationDownloadTests.FakeDownloadHandler.ReturningBytes(data);
-        var options = OptionsWithHandler(handler);
+        using var installation = new TestInstallation();
+        var options = OptionsWithHandler(handler, installation.Executable);
 
         var updater = new GitHubUpdater(options);
         var update = new UpdateInfo(
@@ -186,7 +179,7 @@ public class InstallationConsentTests
             "OD.EditMediaInfo.exe",
             new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v1.0.0/OD.EditMediaInfo.exe"),
             data.Length,
-            Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant());
+            Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant(), "odahan", "OD.EditMediaInfo");
 
         // The running executable may not be a real installable target; canClose refuses before any
         // auxiliary process is launched, so the host stays alive.
@@ -205,7 +198,8 @@ public class InstallationConsentTests
     {
         var data = Encoding.UTF8.GetBytes("fake-update-payload");
         var handler = InstallationDownloadTests.FakeDownloadHandler.ReturningBytes(data);
-        var options = OptionsWithHandler(handler);
+        using var installation = new TestInstallation();
+        var options = OptionsWithHandler(handler, installation.Executable);
 
         var updater = new GitHubUpdater(options);
         var update = new UpdateInfo(
@@ -215,7 +209,7 @@ public class InstallationConsentTests
             "OD.EditMediaInfo.exe",
             new Uri("https://github.com/odahan/OD.EditMediaInfo/releases/download/v1.0.0/OD.EditMediaInfo.exe"),
             data.Length,
-            assetDigest: "sha256:" + new string('0', 64)); // deliberately wrong digest
+            assetDigest: "sha256:" + new string('0', 64), "odahan", "OD.EditMediaInfo"); // deliberately wrong digest
 
         var result = await updater.InstallAsync(
             update,
@@ -379,7 +373,7 @@ public class InstallationApplyTests
             }
 
             Assert.NotNull(diagnostic);
-            Assert.Equal(UpdateErrorCode.NetworkFailure, diagnostic!.Code);
+            Assert.Equal(UpdateErrorCode.FileSystemFailure, diagnostic!.Code);
             Assert.Contains("locked", diagnostic.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally

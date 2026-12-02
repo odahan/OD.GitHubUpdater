@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace OD.GitHubUpdater.Internal;
 
@@ -8,7 +7,7 @@ namespace OD.GitHubUpdater.Internal;
 /// and host restrictions, then verifies size and SHA-256 against the GitHub metadata.</summary>
 internal sealed class UpdateDownloader : IDisposable
 {
-    private const long MaxSizeBytes = 1L * 1024 * 1024 * 1024; // 1 GiB
+    internal const long MaxSizeBytes = 1L * 1024 * 1024 * 1024; // 1 GiB
     private const int MaxRedirects = 5;
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(30);
 
@@ -20,15 +19,14 @@ internal sealed class UpdateDownloader : IDisposable
         "release-assets.githubusercontent.com",
         "objects.githubusercontent.com",
         "github-cloud.s3.amazonaws.com",
-        "codeload.github.com",
+        "api.github.com",
     };
 
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _downloadTimeout;
 
-    internal UpdateDownloader(HttpMessageHandler? handler, TimeSpan metadataTimeout, TimeSpan? downloadTimeout = null)
+    internal UpdateDownloader(HttpMessageHandler? handler, TimeSpan? downloadTimeout = null)
     {
-        _ = metadataTimeout; // The metadata phase has its own client; only the overall bound matters here.
         _downloadTimeout = downloadTimeout ?? DownloadTimeout;
 
         // Redirects are followed manually so that every hop is checked against the allowlist.
@@ -53,7 +51,8 @@ internal sealed class UpdateDownloader : IDisposable
         Uri assetUrl,
         string destination,
         IProgress<long>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedSize = null)
     {
         // HttpClient.Timeout only covers the response headers with ResponseHeadersRead; the body
         // read is therefore bounded by an explicit linked token so the 30-minute limit holds for
@@ -76,11 +75,14 @@ internal sealed class UpdateDownloader : IDisposable
                         $"The asset exceeds the 1 GiB size limit ({length:#,##0} bytes) and was not downloaded."));
             }
 
+            if (contentLength is { } advertised && expectedSize is { } expected && advertised != expected)
+                throw SizeMismatch(advertised, expected);
+
             using var responseStream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             var destinationDirectory = Path.GetDirectoryName(destination);
             if (!string.IsNullOrEmpty(destinationDirectory))
                 Directory.CreateDirectory(destinationDirectory);
-            using var fileStream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var fileStream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var hash = SHA256.Create();
 
             var total = 0L;
@@ -93,11 +95,13 @@ internal sealed class UpdateDownloader : IDisposable
                 total += read;
                 if (total > MaxSizeBytes)
                 {
-                    fileStream.SetLength(total - read); // roll back the oversized chunk
                     throw new UpdateDownloadException(
                         UpdateDiagnostic.NetworkFailure(
                             $"The asset exceeds the 1 GiB size limit and was not downloaded."));
                 }
+
+                if (expectedSize is { } maximum && total > maximum)
+                    throw SizeMismatch(total, maximum);
 
                 await fileStream.WriteAsync(buffer, 0, read, token).ConfigureAwait(false);
                 hash.TransformBlock(buffer, 0, read, null, 0);
@@ -108,13 +112,9 @@ internal sealed class UpdateDownloader : IDisposable
             hash.TransformFinalBlock(buffer, 0, 0);
             var digest = Convert.ToHexString(hash.Hash!).ToLowerInvariant();
 
-            // Verify the declared size when GitHub advertised one.
-            if (contentLength is { } declared && declared >= 0 && total != declared)
-            {
-                throw new UpdateDownloadException(
-                    UpdateDiagnostic.InvalidResponse(
-                        $"The downloaded size ({total:#,##0} bytes) does not match the declared size ({declared:#,##0} bytes)."));
-            }
+            var declaredSize = expectedSize ?? contentLength;
+            if (declaredSize is { } declared && total != declared)
+                throw SizeMismatch(total, declared);
 
             return digest;
         }
@@ -124,6 +124,10 @@ internal sealed class UpdateDownloader : IDisposable
                 $"The download did not complete within {_downloadTimeout.TotalMinutes:0.###} minutes and was abandoned."));
         }
     }
+
+    private static UpdateDownloadException SizeMismatch(long actual, long expected) =>
+        new(UpdateDiagnostic.InvalidResponse(
+            $"The download size ({actual:#,##0} bytes) does not match the expected size ({expected:#,##0} bytes)."));
 
     private async Task<HttpResponseMessage> SendWithValidatedRedirectsAsync(
         Uri assetUrl,
@@ -171,32 +175,20 @@ internal sealed class UpdateDownloader : IDisposable
             or HttpStatusCode.TemporaryRedirect
             or HttpStatusCode.PermanentRedirect;
 
-    private static void ValidateUrl(Uri uri)
+    internal static void ValidateUrl(Uri uri)
     {
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        if (!uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo))
         {
             throw new UpdateDownloadException(
-                UpdateDiagnostic.NetworkFailure($"Only HTTPS download URLs are allowed; received {uri.Scheme}."));
+                UpdateDiagnostic.NetworkFailure("Only HTTPS download URLs on the default port without credentials are allowed."));
         }
 
-        if (!IsHostAllowed(uri.Host))
+        if (!AllowedHosts.Contains(uri.Host))
         {
             throw new UpdateDownloadException(
                 UpdateDiagnostic.NetworkFailure(
                     $"The download host '{uri.Host}' is not an authorized GitHub/CDN host."));
         }
-    }
-
-    private static bool IsHostAllowed(string host)
-    {
-        if (AllowedHosts.Contains(host))
-            return true;
-
-        // Allow GitHub-owned sub-domains (e.g. codeload.github.com, objects.githubusercontent.com).
-        if (host.EndsWith(".github.com", StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        return host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose() => _httpClient.Dispose();

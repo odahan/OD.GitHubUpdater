@@ -10,6 +10,8 @@
 | Technologie | C#, .NET 10, Windows |
 | Distribution | Un package NuGet : `OD.GitHubUpdater` |
 
+> Delivery details are maintained in [the detection lot](../specs/001-feasibility-detection/SPEC-001.md), [the installation lot](../specs/002-installation/SPEC-002.md), and [the delivery lot](../specs/003-delivery/SPEC-003.md) under decision [D-002](../LEDGER.md#d-002--keep-release-hardening-and-verification-simple). The original V1 purpose and scope below remain the baseline.
+
 ## 1. Objet
 
 Permettre à une application .NET open source distribuée sous la forme d'un EXE autonome de détecter et d'installer une nouvelle version publiée dans les releases publiques de son dépôt GitHub.

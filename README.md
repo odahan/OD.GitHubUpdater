@@ -1,50 +1,29 @@
 # OD.GitHubUpdater
 
-A .NET library for automatic application updates, supporting single-file EXE detection, download, and installation with integrity verification.
+Add consented updates to a Windows x64 .NET 10 app distributed as one self-contained EXE. The library uses public GitHub Releases and has zero production NuGet dependencies.
 
-## Quick Links
+## Integrate
 
-- [Status](STATUS.md) — Current lot status and progress
-- [Specification](docs/OD.GitHubUpdater-Specification-v0.2.md) — Product specification v0.2
-- [LOT-001](specs/001-feasibility-detection) — Feasibility and detection (Closed)
-- [LOT-002](specs/002-installation) — Installation (Closed)
-- [LOT-003](specs/003-delivery) — Delivery (In-progress)
-- [Rules](RULES.md) — Project rules and decisions
-- [History](HISTORY.md) — Chronological log of significant acts
+```powershell
+dotnet add package OD.GitHubUpdater
+```
 
-## Project Overview
+At the real entry point, handle `GitHubUpdater.TryHandleUpdateMode(args, null)` before starting the normal app or taking its single-instance mutex. If it returns `true`, call `ApplyUpdateModeAsync` and exit that process.
 
-This project implements the **S.A.W. 3.2** method (SDD Another Way) for managed .NET application updates. The work is organized into three lots:
+Configure the repository owner, repository name, and published EXE name. Call `CheckAsync()` after startup or `CheckAsync(force: true)` for a manual check. Offer **Update** and **Later** when a candidate is available. After consent, pass the candidate to `InstallAsync`. The library calls `canClose` after verification so the host can save its work or refuse shutdown. The host exits promptly on `ReadyToExit`. The auxiliary process replaces the EXE, saves the previous version, and starts the installed version.
 
-| Lot | Title | Status |
-|-----|-------|--------|
-| LOT-001 | Feasibility and detection | Closed |
-| LOT-002 | Installation | Closed |
-| LOT-003 | Delivery | In-progress |
+## Publish the application
 
-## Current Work
+Publish a Windows x64 self-contained single-file EXE. Include native libraries in the bundle if the application requires them. Use a public repository and a stable GitHub release with a numeric tag matching the application version, such as `v1.2.3`. Attach the EXE under the exact configured asset name, using the same name for each release. GitHub must report the size and SHA-256. Install the app in a writable local NTFS directory.
 
-**LOT-003 (Delivery)** is the active lot, focusing on:
-- Test suite covering acceptance scenarios
-- NuGet package production (net10.0, zero production dependency)
-- WPF and console integration examples
-- Short README and complete user guide
-- Pilot integration with real update from a public release
+## Restore the previous version
 
-## Bootstrap
+Close the app and any auxiliary update process. Keep a copy of the failing EXE if needed, then copy the verified `.od-backup` file to the original EXE name and path. Start the restored app. See [manual restore](docs/OD.GitHubUpdater-Manual-Restore.md) for interrupted updates.
 
-Mandatory read order before any work on a lot is defined by the S.A.W. 3.2 protocol in
-[SAW-Bootstrap-Readme.md](SAW-Bootstrap-Readme.md): `SAW-Bootstrap-Readme.md`, `PROJECT.md`, `RULES.md`,
-active decisions in `LEDGER.md`, `STATUS.md`, then the lot's `SPEC-xxx.md`, `FINDINGS-xxx.md`, `GATES-xxx.md`
-(and `CONVERGENCE-xxx.md` when present). `HISTORY.md` is consulted when chronology helps.
+## Guides and verification
 
-## Documentation
+- [User guide](docs/OD.GitHubUpdater-User-Guide.md) · [Dark HTML guide](docs/OD.GitHubUpdater-User-Guide.html)
+- [Console example](samples/OD.GitHubUpdater.DemoHost) · [WPF example](samples/OD.GitHubUpdater.WpfDemo)
+- From PowerShell 7 on Windows x64, run `./tests/Verify-Release.ps1`. The script reports its package and evidence directory.
 
-- [Specification](docs/OD.GitHubUpdater-Specification-v0.2.md) — revision 0.2
-- Manual restore: [docs/OD.GitHubUpdater-Manual-Restore.md](docs/OD.GitHubUpdater-Manual-Restore.md)
-- LOT-001 convergence: [specs/001-feasibility-detection/CONVERGENCE-001.md](specs/001-feasibility-detection/CONVERGENCE-001.md)
-- LOT-002 convergence: [specs/002-installation/CONVERGENCE-002.md](specs/002-installation/CONVERGENCE-002.md)
-
----
-
-*This file serves as the GitHub project homepage. The detailed protocol reference is available in `SAW-Bootstrap-Readme.md` (renamed from the original README).*
+For repository work, start with the [SAW bootstrap](SAW-Bootstrap-Readme.md) and [current status](STATUS.md).

@@ -1,14 +1,15 @@
-using System.IO;
+using System;
 using System.Threading;
 using System.Windows;
 using OD.GitHubUpdater;
+#if UPDATE_TEST_SOURCE
+using System.IO;
+using OD.GitHubUpdater.Samples;
+#endif
 
 namespace OD.GitHubUpdater.WpfDemo;
 
-/// <summary>
-/// True STA entry point: the auxiliary mode is treated before the UI, before the single-instance
-/// mutex and before any business code.
-/// </summary>
+/// <summary>Handles the auxiliary mode before opening the WPF application or acquiring its mutex.</summary>
 public static class Program
 {
     private const string MutexName = @"Local\OD.GitHubUpdater.WpfDemo";
@@ -17,105 +18,70 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (GitHubUpdater.TryHandleUpdateMode(args, null))
+            return GitHubUpdater.ApplyUpdateModeAsync().GetAwaiter().GetResult() is null ? 0 : 1;
+
         var options = new UpdateOptions
         {
-            Owner = ReadOption(args, "--owner") ?? "odahan",
-            Repository = ReadOption(args, "--repo") ?? "OD.EditMediaInfo",
-            AssetName = ReadOption(args, "--asset") ?? "OD.EditMediaInfo.exe",
+            Owner = ReadOption(args, "--owner"),
+            Repository = ReadOption(args, "--repo"),
+            AssetName = ReadOption(args, "--asset"),
         };
 
-        // Local release source for manual G-003-005 validation (test instrumentation; no network).
-        if (ReadOption(args, "--e2e-asset-path") is { } e2eAssetPath && File.Exists(e2eAssetPath))
+#if UPDATE_TEST_SOURCE
+        using var source = ReadOption(args, "--local-asset") is { } asset && File.Exists(asset)
+            ? new LocalReleaseHandler(asset, "Demo.exe", new Version(1, 1, 0))
+            : null;
+        if (source is not null)
         {
-            var current = ReadOption(args, "--e2e-current") is { } cv && Version.TryParse(cv, out var c) ? c : new Version(1, 0, 0);
-            var remote = ReadOption(args, "--e2e-remote") is { } rv && Version.TryParse(rv, out var r) ? r : new Version(1, 1, 0);
-            options.CurrentVersion = current;
-            options.AssetName = "OD.GitHubUpdater.WpfDemo.exe";
-            options.HttpMessageHandler = new LocalReleaseHandler(e2eAssetPath, options.AssetName, remote);
+            options.Owner = "local";
+            options.Repository = "demo";
+            options.AssetName = "Demo.exe";
+            options.HttpMessageHandler = source;
+            options.StateDirectory = Path.Combine(Path.GetTempPath(), "OD.GitHubUpdater.WpfDemo-local");
+            options.CheckInterval = TimeSpan.Zero;
         }
+#endif
 
-        App.Options = options;
-
-        // Before UI, before the single-instance mutex: no window and no first-instance activation.
-        if (GitHubUpdater.TryHandleUpdateMode(args, options))
+        using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEventName);
+        using var mutex = new Mutex(initiallyOwned: true, MutexName, out var first);
+        if (!first)
         {
-            // Run the real auxiliary update logic (wait, revalidate, replace, restart on N+1).
-            // Spec 5.3 + 6.2 + 6.4; failure is signalled by a Windows message, never a silent false success.
-            _ = GitHubUpdater.ApplyUpdateModeAsync().GetAwaiter().GetResult();
+            activation.Set();
             return 0;
         }
 
-        using var mutex = new Mutex(initiallyOwned: true, MutexName, out var isFirstInstance);
-        if (!isFirstInstance)
-        {
-            try
-            {
-                using var activation = EventWaitHandle.OpenExisting(ActivationEventName);
-                activation.Set();
-            }
-            catch (WaitHandleCannotBeOpenedException)
-            {
-                // The first instance is still starting: nothing to activate.
-            }
-
-            return 0;
-        }
-
-        // Created before the window so that a concurrent second instance always finds it; the
-        // auto-reset mode keeps a signal emitted during startup for the first wait.
-        using var activationSignal = new EventWaitHandle(
-            initialState: false,
-            EventResetMode.AutoReset,
-            ActivationEventName);
-
+        using var shutdown = new ManualResetEvent(false);
         var app = new App();
         app.InitializeComponent();
-
-        var window = new MainWindow();
+        var window = new MainWindow(options);
         app.MainWindow = window;
-        window.Show();
 
-        var activationThread = new Thread(() =>
+        var listener = new Thread(() =>
         {
-            try
-            {
-                while (activationSignal.WaitOne(TimeSpan.FromMinutes(30)))
-                {
-                    app.Dispatcher.Invoke(() =>
-                    {
-                        if (app.MainWindow is { } running)
-                            ForegroundWindow.BringToFront(running);
-                    });
-                }
-            }
-            catch (ObjectDisposedException)
-            {
-                // The first instance is shutting down and has released the signal.
-            }
-            catch (OperationCanceledException)
-            {
-                // The dispatcher closed while the activation was being requested.
-            }
-            catch (InvalidOperationException)
-            {
-                // The dispatcher is already closed.
-            }
-        })
-        {
-            IsBackground = true,
-        };
-        activationThread.Start();
+            WaitHandle[] handles = [shutdown, activation];
+            while (WaitHandle.WaitAny(handles) == 1)
+                _ = app.Dispatcher.BeginInvoke(() => ForegroundWindow.BringToFront(window));
+        }) { IsBackground = true };
 
-        var exitCode = app.Run();
-        GC.KeepAlive(mutex);
-        return exitCode;
+        listener.Start();
+        try
+        {
+            return app.Run(window);
+        }
+        finally
+        {
+            shutdown.Set();
+            listener.Join();
+            mutex.ReleaseMutex();
+        }
     }
 
     private static string? ReadOption(string[] args, string name)
     {
         foreach (var arg in args)
         {
-            if (arg.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
+            if (arg.StartsWith(name + "=", StringComparison.Ordinal))
                 return arg[(name.Length + 1)..];
         }
 

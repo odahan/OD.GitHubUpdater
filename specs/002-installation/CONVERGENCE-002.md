@@ -86,3 +86,7 @@ The project owner confirmed that LOT-002 is complete and accepted the closure on
 - Two findings remain open (`F-002-001`, `F-002-002`); the six others are resolved locally.
 
 On acceptance, `STATUS.md` records `LOT-002` as `Closed` and LOT-003 may start.
+
+## Record clarification (2026-12-02)
+
+The finding titles in the closure table came from an earlier draft. Use FINDINGS-002.md for the titles associated with F-002-001 through F-002-008. The dates and recorded acceptance above are historical. The current delivery candidate carries forward the outstanding evidence on replacement and parent handoff under F-003-003 and D-002.

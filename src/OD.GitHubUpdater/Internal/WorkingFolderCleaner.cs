@@ -1,97 +1,87 @@
 namespace OD.GitHubUpdater.Internal;
 
-/// <summary>
-/// Cleans the library's own working folder at the next normal startup. Only files created by the
-/// library and no longer in use are removed; backups are always preserved, and any uncertain state
-/// (pending or corrupted handoff) leaves every file untouched. No user folder is ever scanned.
-/// </summary>
+/// <summary>Removes known staging files after logged completion and preserves the backup.</summary>
 internal static class WorkingFolderCleaner
 {
-    /// <summary>Runs the conservative cleanup for the given running executable path. Never throws.</summary>
     internal static void Cleanup(string executablePath)
     {
         try
         {
-            if (string.IsNullOrEmpty(executablePath))
+            UpdateLayout.RequireLocalExecutable(executablePath);
+            var workspace = UpdateLayout.ComputeWorkingFolder(executablePath);
+            if (!Directory.Exists(workspace))
                 return;
 
-            var workingFolder = ResolveWorkingFolder(executablePath);
-            if (!Directory.Exists(workingFolder))
-                return;
-
-            var handoffPath = Path.Combine(workingFolder, UpdateLayout.HandoffFileName);
-
-            // Uncertain state: a handoff exists but could not be read, or the target was not yet
-            // replaced. Preserve everything rather than risk deleting files still needed.
-            if (File.Exists(handoffPath))
-            {
-                var facts = HandoffFacts.Deserialize(File.ReadAllText(handoffPath));
-                if (facts is null)
-                    return;
-                if (!ReplacementCompleted(facts))
-                    return;
-            }
-
-            // Safe to remove the library's temporary files. Backups are never deleted here.
-            var runningAuxiliary = IsInsideFolder(executablePath, workingFolder);
-            var auxiliaryPath = Path.Combine(workingFolder, Path.GetFileName(executablePath));
-            if (!runningAuxiliary && File.Exists(auxiliaryPath))
-                TryDeleteFile(auxiliaryPath);
-
-            foreach (var newFile in Directory.EnumerateFiles(workingFolder, "*" + UpdateLayout.NewFileSuffix))
-                TryDeleteFile(newFile);
-
-            if (File.Exists(handoffPath))
-                TryDeleteFile(handoffPath);
+            UpdateLayout.RequirePlainEntry(workspace, directory: true);
+            using var lease = UpdateLayout.TryAcquire(workspace);
+            if (lease is not null)
+                CleanupCompleted(executablePath, workspace);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
-            // Cleanup must never block nor crash the host.
+            // A cleanup problem must never interrupt the host.
         }
     }
 
-    private static string ResolveWorkingFolder(string executablePath)
+    internal static void CleanupCompleted(string target, string workspace)
     {
-        var fullPath = Path.GetFullPath(executablePath);
-        var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
-        var directoryName = Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        foreach (var attempt in Directory.EnumerateDirectories(workspace))
+        {
+            if (!UpdateLayout.IsAttemptName(Path.GetFileName(attempt)))
+                continue;
 
-        // Auxiliary mode: the running copy already lives inside its own working folder.
-        if (directoryName.StartsWith(UpdateLayout.WorkingFolderPrefix, StringComparison.OrdinalIgnoreCase))
-            return directory;
+            try
+            {
+                UpdateLayout.RequirePlainEntry(attempt, directory: true);
+                var marker = Path.Combine(attempt, UpdateLayout.CompletedFileName);
+                if (!File.Exists(marker) || File.Exists(UpdateLayout.RecoveryPath(attempt)))
+                    continue;
 
-        return UpdateLayout.ComputeWorkingFolder(fullPath);
+                UpdateLayout.RequirePlainEntry(marker, directory: false);
+                var handoff = Path.Combine(attempt, UpdateLayout.HandoffFileName);
+                var auxiliary = Path.Combine(attempt, Path.GetFileName(target));
+                var staged = UpdateLayout.DownloadPath(attempt);
+                foreach (var path in new[] { auxiliary, staged, handoff })
+                    UpdateLayout.RequirePlainEntry(path, directory: false, allowMissing: true);
+
+                if (new FileInfo(marker).Length != 0 || !File.Exists(UpdateLayout.ComputeBackupPath(target, workspace)))
+                    continue;
+
+                File.Delete(auxiliary);
+                File.Delete(staged);
+                File.Delete(handoff);
+                File.Delete(marker);
+                if (!Directory.EnumerateFileSystemEntries(attempt).Any())
+                    Directory.Delete(attempt);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // A locked or uncertain attempt can be inspected later.
+            }
+        }
     }
 
-    private static bool ReplacementCompleted(HandoffFacts facts)
-    {
-        if (!File.Exists(facts.TargetPath))
-            return false;
-        if (string.IsNullOrEmpty(facts.TargetOriginalHash))
-            return false;
-
-        var current = UpdateLayout.Sha256HexFile(facts.TargetPath);
-        return !string.Equals(current, facts.TargetOriginalHash, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsInsideFolder(string path, string folder)
-    {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
-        return string.Equals(
-            Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static void TryDeleteFile(string path)
+    internal static void DiscardPreparation(string attempt, string target)
     {
         try
         {
-            File.Delete(path);
+            UpdateLayout.RequirePlainEntry(attempt, directory: true);
+            foreach (var path in new[]
+                     {
+                         UpdateLayout.DownloadPath(attempt),
+                         Path.Combine(attempt, Path.GetFileName(target)),
+                         Path.Combine(attempt, UpdateLayout.HandoffFileName)
+                     })
+            {
+                UpdateLayout.RequirePlainEntry(path, directory: false, allowMissing: true);
+                File.Delete(path);
+            }
+
+            Directory.Delete(attempt, recursive: false);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            // Locked or running file: preserve it rather than force anything.
+            // Any unexpected entry is preserved.
         }
     }
 }

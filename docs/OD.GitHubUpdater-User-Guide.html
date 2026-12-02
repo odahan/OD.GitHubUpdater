@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OD.GitHubUpdater user guide</title>
+<style>
+:root { color-scheme: dark; background: #10151b; color: #e8edf2; font: 1rem/1.65 system-ui, sans-serif; }
+main { max-width: 76ch; margin: 0 auto; padding: 2rem clamp(1rem, 5vw, 3rem) 4rem; }
+h1, h2 { line-height: 1.2; }
+h2 { margin-top: 2.25rem; }
+a { color: #99caff; }
+code { font-family: ui-monospace, Consolas, monospace; background: #1d2732; border-radius: .25rem; padding: .08rem .27rem; }
+pre { overflow: auto; padding: 1rem; border: 1px solid #394a5d; border-radius: .4rem; background: #1d2732; }
+pre code { padding: 0; }
+</style>
+</head>
+<body><main>
+<h1 id="od.githubupdater-user-guide">OD.GitHubUpdater user guide</h1>
+<h2 id="install-and-configure">Install and configure</h2>
+<p>Add the NuGet package to the application project.</p>
+<pre><code class="language-powershell">dotnet add package OD.GitHubUpdater
+</code></pre>
+<p>This guide assumes a Windows x64 .NET 10 app published as one self-contained EXE and installed in a writable local NTFS directory. The updater uses standard user rights. Use one public GitHub repository and one stable asset name per executable. Configure the GitHub asset name even if the user later renames their local EXE.</p>
+<pre><code class="language-csharp">var updater = new GitHubUpdater(new UpdateOptions
+{
+    Owner = &quot;your-account&quot;,
+    Repository = &quot;your-app&quot;,
+    AssetName = &quot;YourApp.exe&quot;,
+    CheckInterval = TimeSpan.FromDays(7)
+});
+</code></pre>
+<p>The updater captures these options when constructed. By default, the current version comes from the entry assembly. Set <code>CurrentVersion</code> explicitly when the application uses a different stable release version. A normal check runs immediately on first use and then respects <code>CheckInterval</code>. A manual check passes <code>force: true</code>.</p>
+<h2 id="console-application">Console application</h2>
+<p>Handle the reserved mode before normal startup. In a console host, choosing <code>showFailureMessage: false</code> lets the host report auxiliary errors on standard error. Use the same candidate returned by the check, and only call <code>InstallAsync</code> after the user agrees.</p>
+<pre><code class="language-csharp">using OD.GitHubUpdater;
+
+if (GitHubUpdater.TryHandleUpdateMode(args, null))
+{
+    var auxiliaryError = await GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false);
+    if (auxiliaryError is not null)
+        Console.Error.WriteLine(auxiliaryError);
+    return auxiliaryError is null ? 0 : 1;
+}
+
+var updater = new GitHubUpdater(new UpdateOptions
+{
+    Owner = &quot;your-account&quot;,
+    Repository = &quot;your-app&quot;,
+    AssetName = &quot;YourApp.exe&quot;
+});
+
+var check = await updater.CheckAsync(force: true);
+if (check.Diagnostic is { } checkError)
+{
+    Console.Error.WriteLine(checkError);
+    return 1;
+}
+
+if (check.Update is not { } update)
+    return 0;
+
+Console.Write($&quot;Version {update.RemoteVersion} is available. Update and restart? [y/N] &quot;);
+if (!string.Equals(Console.ReadLine()?.Trim(), &quot;y&quot;, StringComparison.OrdinalIgnoreCase))
+    return 0;
+
+var result = await updater.InstallAsync(update, canClose: () =&gt; true);
+if (result.Diagnostic is { } error)
+    Console.Error.WriteLine(error);
+
+return result.Status == InstallStatus.Failed ? 1 : 0;
+</code></pre>
+<p>Replace the example callback with the application's shutdown check if it has state to save. On <code>ReadyToExit</code>, the console entry point returns promptly. A long-running console app should exit its application loop at that point.</p>
+<h2 id="wpf-application">WPF application</h2>
+<p>Set the project's startup object to your own <code>Program</code> and use an STA entry point. Match the names of the example <code>App</code> and <code>MainWindow</code> to your own classes. For an app with a single-instance lock, the marked position is where its existing single-instance setup belongs.</p>
+<pre><code class="language-csharp">using System;
+using OD.GitHubUpdater;
+
+internal static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (GitHubUpdater.TryHandleUpdateMode(args, null))
+            return GitHubUpdater.ApplyUpdateModeAsync().GetAwaiter().GetResult() is null ? 0 : 1;
+
+        // Acquire the application's single-instance lock here when applicable.
+        var app = new App();
+        app.InitializeComponent();
+        return app.Run(new MainWindow());
+    }
+}
+</code></pre>
+<p>Call the following window method after <code>Loaded</code> or from a manual command. The sample callback authorizes shutdown because the example has no state to save. A real application can save work and return <code>false</code> if it needs to keep running. The callback may run outside the UI thread, so dispatch any WPF work.</p>
+<pre><code class="language-csharp">private async Task OfferUpdateAsync(GitHubUpdater updater, bool manual, CancellationToken token)
+{
+    var check = await updater.CheckAsync(force: manual, cancellationToken: token);
+    if (check.Diagnostic is { } checkError &amp;&amp; manual)
+        MessageBox.Show(this, checkError.Message, &quot;Update check&quot;);
+
+    if (check.Update is not { } update)
+        return;
+
+    var answer = MessageBox.Show(this,
+        $&quot;Install version {update.RemoteVersion} and restart?&quot;,
+        &quot;Update available&quot;, MessageBoxButton.YesNo);
+    if (answer != MessageBoxResult.Yes)
+        return;
+
+    var result = await updater.InstallAsync(update,
+        canClose: () =&gt; Dispatcher.Invoke(() =&gt; true),
+        cancellationToken: token);
+
+    if (result.Status == InstallStatus.ReadyToExit)
+        Application.Current.Shutdown();
+    else if (result.Diagnostic is { } installError)
+        MessageBox.Show(this, installError.Message, &quot;Update failed&quot;);
+}
+</code></pre>
+<p>Handle caller cancellation from <code>CheckAsync</code> at the window or command boundary. On a manual check, show <code>Failed</code> distinctly from <code>UpToDate</code>. Keep automatic check errors discreet. The WPF demo shows <strong>Update</strong> and <strong>Later</strong> buttons instead of a Yes/No dialog.</p>
+<h2 id="publish-and-recover">Publish and recover</h2>
+<ol>
+<li>Build the Windows x64 EXE as self-contained single-file. Include native libraries in the bundle if required.</li>
+<li>Publish a stable GitHub release with a numeric tag matching the app version, such as <code>v1.2.3</code>. Attach the EXE with the exact configured name and verify that GitHub reports its size and SHA-256.</li>
+<li>When offered the release, the user can postpone it without downloading the EXE. The library verifies the published size and digest after consent, then asks whether the host can close.</li>
+<li><code>Cancelled</code> or <code>Failed</code> before handoff leaves the installed version in place. <code>ReadyToExit</code> means the auxiliary process was launched. It waits for the host to exit, replaces the EXE and launches the installed version at the original path and working directory.</li>
+<li>The auxiliary reports a failure to replace or relaunch. Keep the error detail if you need help. See <a href="OD.GitHubUpdater-Manual-Restore.md">manual restore</a> to copy back the previous EXE. For an unsupported path, install in a shorter writable local NTFS directory.</li>
+</ol>
+<p>For repository verification, run <code>./tests/Verify-Release.ps1</code> from PowerShell 7 on Windows x64. Test builds of the examples can use a local asset. For a real pilot, use the candidate <code>.nupkg</code>, the published GitHub releases and the normal application update menu.</p>
+
+</main></body></html>

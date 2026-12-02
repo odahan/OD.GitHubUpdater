@@ -110,6 +110,12 @@ Only normal user rights: no UAC elevation, no service, no external script. When 
 
 A complete update of two real single-file EXE versions (N to N+1) is demonstrated on Windows x64: current EXE closed, replaced, new version launched, backup present.
 
+### Delivery clarification (D-002)
+
+Use GitHub's published size and SHA-256 through download and auxiliary verification. Reject missing or unusable integrity metadata before fetching the EXE. The updater uses a short workspace alongside the installed EXE with one directory per attempt and a single normal backup. Validate the local NTFS layout before writing and again before replacement. Reject an auxiliary path that exceeds the supported launch limit before transfer.
+
+Allow one active preparation per installation. The cancellation token is observed before the auxiliary starts. The host owns the shutdown decision and dispatches UI work in its callback when necessary. Replace only after confirming the original process has exited and the installed EXE still matches the prepared identity. Keep the previous backup when a later attempt fails. Remove files from a known completed attempt only and preserve recovery files on an uncertain outcome.
+
 ## Important cases
 
 - User refuses the update after `CheckAsync`: no download, no modification of the EXE.

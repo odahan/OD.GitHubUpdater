@@ -1,308 +1,102 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace OD.GitHubUpdater.Internal;
 
-/// <summary>
-/// Runs the auxiliary update mode: waits for the host to exit, revalidates the downloaded file,
-/// replaces the target EXE under a named mutex with a single backup, and restarts the installed
-/// EXE. This code runs in the auxiliary copy launched with <c>--od-update-apply</c>.
-/// </summary>
+/// <summary>Applies the prepared update after the original host has exited.</summary>
 internal static class UpdateApplier
 {
-    private static readonly TimeSpan ParentWaitTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(30);
+    private const int MaxHandoffBytes = 16 * 1024;
 
-    /// <summary>Entry point for the auxiliary process. Returns <c>null</c> on success, otherwise a
-    /// diagnostic that the host (or the auxiliary process itself) can report. No file sharing,
-    /// access or disk error may escape as an unhandled exception (REQ-002-013).</summary>
     internal static async Task<UpdateDiagnostic?> ApplyAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await ApplyCoreAsync(cancellationToken).ConfigureAwait(false);
+            var auxiliary = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(auxiliary))
+                return UpdateDiagnostic.InvalidConfiguration("The auxiliary process path could not be resolved.");
+
+            if (ResolveAuxiliaryTarget(auxiliary) is null)
+                return UpdateDiagnostic.NoPendingUpdate();
+
+            UpdateLayout.RequireLocalExecutable(auxiliary);
+            var attempt = Path.GetDirectoryName(auxiliary)!;
+            var handoff = Path.Combine(attempt, UpdateLayout.HandoffFileName);
+            UpdateLayout.RequirePlainEntry(handoff, directory: false);
+            var facts = new FileInfo(handoff).Length <= MaxHandoffBytes
+                ? HandoffFacts.Deserialize(File.ReadAllText(handoff))
+                : null;
+            if (facts is null)
+                return UpdateDiagnostic.InvalidConfiguration("The update handoff is unreadable.");
+
+            var layout = ValidateAuxiliaryLayout(auxiliary, attempt, facts, out var target);
+            if (layout is not null)
+                return layout;
+
+            var wait = await WaitForParentAsync(facts.ParentProcessId, facts.ParentStartTime, cancellationToken)
+                .ConfigureAwait(false);
+            if (wait is not null)
+                return wait;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return ApplyUnderLock(auxiliary, attempt, target, facts, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (InvalidDataException ex)
         {
-            throw;
+            return UpdateDiagnostic.InvalidConfiguration(ex.Message);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException)
         {
-            return UpdateDiagnostic.NetworkFailure(
-                $"The auxiliary update failed unexpectedly: {ex.Message}. The installed EXE may be unchanged; inspect the working folder and the backup before launching it.");
-        }
-    }
-
-    private static async Task<UpdateDiagnostic?> ApplyCoreAsync(CancellationToken cancellationToken)
-    {
-        var executablePath = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(executablePath))
-            return UpdateDiagnostic.InvalidConfiguration("The auxiliary process path could not be resolved.");
-
-        var workingFolder = Path.GetDirectoryName(executablePath);
-        if (string.IsNullOrEmpty(workingFolder))
-            return UpdateDiagnostic.InvalidConfiguration("The auxiliary working folder could not be resolved.");
-
-        var factsPath = Path.Combine(workingFolder, UpdateLayout.HandoffFileName);
-        if (!File.Exists(factsPath))
-            return UpdateDiagnostic.InvalidConfiguration("The handoff facts are missing; the replacement cannot proceed.");
-
-        HandoffFacts? facts;
-        try
-        {
-            facts = HandoffFacts.Deserialize(File.ReadAllText(factsPath));
-        }
-        catch (Exception ex)
-        {
-            return UpdateDiagnostic.InvalidConfiguration(
-                $"The handoff facts could not be read: {ex.Message}. The replacement cannot proceed.");
-        }
-
-        if (facts is null)
-            return UpdateDiagnostic.InvalidConfiguration("The handoff facts are unreadable; the replacement cannot proceed.");
-
-        // 0. Derive and validate the target from the auxiliary's own folder and file name. No
-        // replacement path comes from the handoff file or from GitHub.
-        var layoutDiagnostic = ValidateAuxiliaryLayout(executablePath, workingFolder, facts, out var targetPath);
-        if (layoutDiagnostic is not null)
-            return layoutDiagnostic;
-
-        // 1. Wait for the real termination of the parent, bounded, without killing anything.
-        var waitDiagnostic = await WaitForParentAsync(facts.ParentProcessId, facts.ParentStartTime, cancellationToken);
-        if (waitDiagnostic is not null)
-            return waitDiagnostic;
-
-        // 2. Revalidate the downloaded file and the initial EXE hash under a named mutex.
-        var validateDiagnostic = ValidateBeforeReplace(facts, targetPath);
-        if (validateDiagnostic is not null)
-            return validateDiagnostic;
-
-        // 3. Replace under a named mutex derived from the target path.
-        var replaceDiagnostic = ReplaceTarget(facts, targetPath);
-        if (replaceDiagnostic is not null)
-            return replaceDiagnostic;
-
-        // 4. Restart the installed EXE at its original path and working directory.
-        return RestartInstalledExe(facts, targetPath);
-    }
-
-    /// <summary>
-    /// Validates that the auxiliary copy lives in the reserved working folder derived from the
-    /// target, that the target stored in the handoff is exactly the parent folder plus the
-    /// auxiliary file name, and that the downloaded file and backup stay inside the working
-    /// folder. Network paths and reparse points are refused.
-    /// </summary>
-    internal static UpdateDiagnostic? ValidateAuxiliaryLayout(
-        string executablePath,
-        string workingFolder,
-        HandoffFacts facts,
-        out string targetPath)
-    {
-        targetPath = string.Empty;
-
-        try
-        {
-            if (UpdateLayout.IsNetworkPath(workingFolder))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The auxiliary working folder is a network path; the replacement is refused.");
-
-            if (!Directory.Exists(workingFolder))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The auxiliary working folder does not exist; the replacement is refused.");
-
-            if (UpdateLayout.IsReparsePoint(workingFolder))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The auxiliary working folder is a reparse point; the replacement is refused.");
-
-            if (!UpdateLayout.IsWorkingFolderName(Path.GetFileName(workingFolder)))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The auxiliary working folder does not follow the reserved layout; the replacement is refused.");
-
-            var parent = Directory.GetParent(workingFolder)?.FullName;
-            if (string.IsNullOrEmpty(parent))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The installation folder could not be resolved from the auxiliary layout.");
-
-            var derivedTarget = Path.Combine(parent, Path.GetFileName(executablePath));
-            if (string.IsNullOrWhiteSpace(facts.TargetPath))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The handoff does not designate the installed EXE; the replacement is refused.");
-
-            if (!string.Equals(
-                    Path.GetFullPath(derivedTarget),
-                    Path.GetFullPath(facts.TargetPath),
-                    StringComparison.OrdinalIgnoreCase))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The handoff target does not match the auxiliary folder and file name; the replacement is refused.");
-
-            if (string.IsNullOrWhiteSpace(facts.NewFilePath) ||
-                !UpdateLayout.IsInsideFolder(facts.NewFilePath, workingFolder))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The downloaded file is not inside the auxiliary working folder; the replacement is refused.");
-
-            if (!string.IsNullOrWhiteSpace(facts.BackupPath) &&
-                !UpdateLayout.IsInsideFolder(facts.BackupPath, workingFolder))
-                return UpdateDiagnostic.InvalidConfiguration(
-                    "The backup path is not inside the auxiliary working folder; the replacement is refused.");
-
-            targetPath = derivedTarget;
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return UpdateDiagnostic.InvalidConfiguration(
-                $"The auxiliary layout could not be validated: {ex.Message}. The replacement is refused.");
+            return UpdateDiagnostic.FileSystemFailure($"The auxiliary update was stopped: {ex.Message}");
         }
     }
 
-    internal static Task<UpdateDiagnostic?> WaitForParentAsync(
-        int parentPid,
-        DateTimeOffset parentStartTime,
-        CancellationToken cancellationToken) =>
-        WaitForParentAsync(parentPid, parentStartTime, ParentWaitTimeout, cancellationToken);
-
-    internal static async Task<UpdateDiagnostic?> WaitForParentAsync(
-        int parentPid,
-        DateTimeOffset parentStartTime,
-        TimeSpan timeout,
-        CancellationToken cancellationToken)
+    private static UpdateDiagnostic? ApplyUnderLock(
+        string auxiliary, string attempt, string target, HandoffFacts facts, CancellationToken cancellationToken)
     {
-        Process? parent = null;
+        var workspace = UpdateLayout.ComputeWorkingFolder(target);
+        using var mutex = new Mutex(false, @"Global\OD.GitHubUpdater-" + Path.GetFileName(workspace));
         try
         {
+            if (!mutex.WaitOne(WaitTimeout))
+                return UpdateDiagnostic.Busy("Another update is replacing this installation.");
+        }
+        catch (AbandonedMutexException)
+        {
+            mutex.ReleaseMutex();
+            return UpdateDiagnostic.Busy("A previous replacement was interrupted. Inspect the recovery files before retrying.");
+        }
+
+        try
+        {
+            var layout = ValidateAuxiliaryLayout(auxiliary, attempt, facts, out _);
+            if (layout is not null)
+                return layout;
+
+            using var lease = UpdateLayout.TryAcquire(workspace);
+            if (lease is null)
+                return UpdateDiagnostic.Busy("Another update is using this installation.");
+
+            var backup = UpdateLayout.ComputeBackupPath(target, workspace);
+            UpdateLayout.RequirePlainEntry(backup, directory: false, allowMissing: true);
+            cancellationToken.ThrowIfCancellationRequested();
+            var replacement = ReplaceTarget(facts, target, backup);
+            if (replacement is not null)
+                return replacement;
+
+            var restart = Restart(target, facts.OriginalWorkingDirectory, backup);
+            if (restart is not null)
+                return restart;
+
             try
             {
-                parent = Process.GetProcessById(parentPid);
+                using var marker = new FileStream(
+                    Path.Combine(attempt, UpdateLayout.CompletedFileName), FileMode.CreateNew);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The parent already exited before we could open it: nothing to wait for.
-                return null;
-            }
-
-            // Guard against PID recycling: the start identity must match.
-            if (!parentStartTime.Equals(default) && !parent.StartTime.Equals(parentStartTime.DateTime))
-                return UpdateDiagnostic.NetworkFailure(
-                    $"The parent process (PID {parentPid}) was recycled; the replacement is abandoned for safety.");
-
-            var deadline = DateTimeOffset.UtcNow + timeout;
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                try
-                {
-                    parent.Refresh();
-                }
-                catch
-                {
-                    // The parent is gone.
-                    return null;
-                }
-
-                if (parent.HasExited)
-                    return null;
-
-                await Task.Delay(250, cancellationToken).ConfigureAwait(false);
-            }
-
-            return UpdateDiagnostic.Timeout(
-                $"The parent process (PID {parentPid}) did not exit within {timeout.TotalSeconds:0.###} seconds; the replacement is abandoned.");
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return UpdateDiagnostic.NetworkFailure($"Could not observe the parent process: {ex.Message}");
-        }
-        finally
-        {
-            parent?.Dispose();
-        }
-    }
-
-    internal static UpdateDiagnostic? ValidateBeforeReplace(HandoffFacts facts, string? targetPath = null)
-    {
-        var target = targetPath ?? facts.TargetPath;
-
-        try
-        {
-            // Revalidate the downloaded file: size and SHA-256.
-            if (!File.Exists(facts.NewFilePath))
-                return UpdateDiagnostic.InvalidResponse("The downloaded update file is missing; replacement aborted.");
-
-            var downloadInfo = new FileInfo(facts.NewFilePath);
-            if (downloadInfo.Length != facts.ExpectedSize)
-                return UpdateDiagnostic.InvalidResponse(
-                    $"The downloaded file size ({downloadInfo.Length:#,##0}) does not match the expected size ({facts.ExpectedSize:#,##0}); replacement aborted.");
-
-            var downloadDigest = UpdateLayout.Sha256HexFile(facts.NewFilePath);
-            if (!string.Equals(downloadDigest, facts.ExpectedDigest, StringComparison.OrdinalIgnoreCase))
-                return UpdateDiagnostic.InvalidResponse(
-                    "The downloaded file digest does not match the expected digest; replacement aborted.");
-
-            // Revalidate the initial EXE hash: the target must not have changed since preparation.
-            if (facts.TargetOriginalHash is { } originalHash && File.Exists(target))
-            {
-                var targetDigest = UpdateLayout.Sha256HexFile(target);
-                if (!string.Equals(targetDigest, originalHash, StringComparison.OrdinalIgnoreCase))
-                    return UpdateDiagnostic.InvalidResponse(
-                        "The target EXE changed since preparation; the previously installed version is not overwritten.");
-            }
-
-            return null;
-        }
-        catch (Exception ex)
-        {
-            // A sharing violation, a scanner lock or an access denial must be a clean
-            // abandonment, never an unhandled exception in the auxiliary process.
-            return UpdateDiagnostic.NetworkFailure(
-                $"The downloaded file or the installed EXE could not be read (locked, sharing violation or access denied): {ex.Message}. The replacement is abandoned and the recovery files are kept. The previous version is kept at '{facts.BackupPath}'.");
-        }
-    }
-
-    internal static UpdateDiagnostic? ReplaceTarget(HandoffFacts facts, string? targetPath = null)
-    {
-        var target = targetPath ?? facts.TargetPath;
-        var mutexName = "OD.GitHubUpdater.Replace." + UpdateLayout.Sha256Hex(target);
-
-        using var mutex = new Mutex(true, mutexName, out var createdNew);
-        if (!createdNew)
-        {
-            // A concurrent replacement of the same installation is already running: bounded abandonment.
-            if (!mutex.WaitOne(ParentWaitTimeout))
-                return UpdateDiagnostic.Timeout(
-                    "Another replacement of the same installation is already running; this attempt is abandoned.");
-        }
-
-        try
-        {
-            // Revalidate once more under the lock.
-            var validateDiagnostic = ValidateBeforeReplace(facts, target);
-            if (validateDiagnostic is not null)
-                return validateDiagnostic;
-
-            // Prepare a non-executable backup name inside the working folder.
-            var backupPath = facts.BackupPath;
-            if (string.IsNullOrEmpty(backupPath))
-            {
-                var directory = Path.GetDirectoryName(facts.NewFilePath) ?? Path.GetDirectoryName(target) ?? string.Empty;
-                var fileName = Path.GetFileNameWithoutExtension(target);
-                backupPath = Path.Combine(directory, fileName + UpdateLayout.BackupSuffix);
-            }
-
-            // File.Replace moves the new file over the target and keeps the old target as backup.
-            // The target is never deleted first.
-            try
-            {
-                File.Replace(facts.NewFilePath, target, backupPath, ignoreMetadataErrors: true);
-            }
-            catch (Exception ex)
-            {
-                // An exception from File.Replace is not a guarantee of target integrity: inspect
-                // the state and report accurately rather than declaring success.
-                return UpdateDiagnostic.NetworkFailure(
-                    $"The replacement of '{target}' failed: {ex.Message}. {InspectReplacementState(facts, target, backupPath)}");
+                // A missing marker preserves the staging directory for later inspection.
             }
 
             return null;
@@ -313,53 +107,203 @@ internal static class UpdateApplier
         }
     }
 
-    private static string InspectReplacementState(HandoffFacts facts, string target, string backupPath)
+    internal static UpdateDiagnostic? ValidateAuxiliaryLayout(
+        string auxiliary, string attempt, HandoffFacts facts, out string target)
     {
+        target = string.Empty;
         try
         {
-            var sourceStillThere = File.Exists(facts.NewFilePath);
-            var targetExists = File.Exists(target);
-            var backupExists = File.Exists(backupPath);
+            UpdateLayout.RequireLocalExecutable(auxiliary);
+            var candidate = ResolveAuxiliaryTarget(auxiliary);
+            if (candidate is null || !UpdateLayout.SamePath(attempt, Path.GetDirectoryName(auxiliary)!))
+                return UpdateDiagnostic.InvalidConfiguration("The auxiliary process is outside its reserved update directory.");
 
-            if (!sourceStillThere && targetExists && backupExists)
-                return $"The new file was moved and the backup is at '{backupPath}'; verify the installed version before launching.";
+            if (!UpdateLayout.SamePath(facts.TargetPath, candidate) ||
+                !UpdateLayout.SamePath(facts.NewFilePath, UpdateLayout.DownloadPath(attempt)) ||
+                !UpdateLayout.SamePath(facts.BackupPath, UpdateLayout.RecoveryPath(attempt)))
+            {
+                return UpdateDiagnostic.InvalidConfiguration("The handoff paths do not match the reserved update layout.");
+            }
 
-            if (sourceStillThere && targetExists)
-                return $"The downloaded file is still present and the installed EXE was not replaced; the previous version is intact" +
-                       (backupExists ? $" and its backup is at '{backupPath}'." : ".");
+            UpdateLayout.RequireLocalExecutable(candidate);
+            UpdateLayout.RequirePlainEntry(facts.NewFilePath, directory: false);
+            UpdateLayout.RequirePlainEntry(facts.BackupPath, directory: false, allowMissing: true);
+            if (facts.ParentProcessId <= 0 || facts.ParentStartTime == default ||
+                !Path.IsPathFullyQualified(facts.OriginalWorkingDirectory) ||
+                Sha256Digest.Normalize(facts.TargetOriginalHash) != facts.TargetOriginalHash || facts.TargetOriginalHash is null)
+            {
+                return UpdateDiagnostic.InvalidConfiguration("The update handoff is missing the original process or file identity.");
+            }
 
-            return $"The on-disk state is uncertain (downloaded file present: {sourceStillThere}, target present: {targetExists}, backup present: {backupExists}). " +
-                   $"Inspect '{target}' and '{backupPath}' before launching.";
+            target = candidate;
+            return null;
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return $"Inspect '{target}' and '{backupPath}' before launching.";
+            return UpdateDiagnostic.InvalidConfiguration($"The auxiliary layout is unusable: {ex.Message}");
         }
     }
 
-    private static UpdateDiagnostic? RestartInstalledExe(HandoffFacts facts, string targetPath)
+    private static string? ResolveAuxiliaryTarget(string auxiliary)
     {
-        if (!File.Exists(targetPath))
-            return UpdateDiagnostic.NetworkFailure(
-                $"The installed EXE '{targetPath}' could not be found after replacement. The previous version is kept at '{facts.BackupPath}'.");
+        var attempt = Path.GetDirectoryName(auxiliary);
+        if (attempt is null || !UpdateLayout.IsAttemptName(Path.GetFileName(attempt)))
+            return null;
+
+        var workspace = Path.GetDirectoryName(attempt);
+        var installation = workspace is null ? null : Path.GetDirectoryName(workspace);
+        if (workspace is null || installation is null)
+            return null;
+
+        var target = Path.Combine(installation, Path.GetFileName(auxiliary));
+        return UpdateLayout.SamePath(workspace, UpdateLayout.ComputeWorkingFolder(target)) ? target : null;
+    }
+
+    private static Task<UpdateDiagnostic?> WaitForParentAsync(
+        int pid, DateTimeOffset start, CancellationToken token) =>
+        WaitForParentAsync(pid, start, WaitTimeout, token);
+
+    internal static async Task<UpdateDiagnostic?> WaitForParentAsync(
+        int pid, DateTimeOffset start, TimeSpan timeout, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (pid <= 0 || start == default)
+            return UpdateDiagnostic.InvalidConfiguration("The original process identity is missing.");
+
+        Process process;
+        try
+        {
+            process = Process.GetProcessById(pid);
+        }
+        catch (ArgumentException)
+        {
+            return null; // No process with this ID exists.
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return UpdateDiagnostic.FileSystemFailure($"The original process could not be observed: {ex.Message}");
+        }
+
+        using (process)
+        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            deadline.CancelAfter(timeout);
+            try
+            {
+                if (process.HasExited)
+                    return null;
+                if (process.StartTime.ToUniversalTime() != start.UtcDateTime)
+                    return UpdateDiagnostic.InvalidConfiguration("The original process ID was recycled. The update was stopped.");
+
+                await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                return null;
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                return UpdateDiagnostic.Timeout($"The original process did not exit within {timeout.TotalSeconds:0.###} seconds.");
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+            {
+                return UpdateDiagnostic.FileSystemFailure($"The original process could not be observed: {ex.Message}");
+            }
+        }
+    }
+
+    internal static UpdateDiagnostic? ValidateBeforeReplace(HandoffFacts facts, string? targetPath = null)
+    {
+        var target = targetPath ?? facts.TargetPath;
+        try
+        {
+            if (facts.ExpectedSize is <= 0 or > UpdateDownloader.MaxSizeBytes ||
+                !File.Exists(facts.NewFilePath) ||
+                new FileInfo(facts.NewFilePath).Length != facts.ExpectedSize ||
+                !Matches(facts.NewFilePath, facts.ExpectedDigest))
+            {
+                return UpdateDiagnostic.InvalidResponse("The staged update does not match the expected size and SHA-256.");
+            }
+
+            if (!Matches(target, facts.TargetOriginalHash))
+                return UpdateDiagnostic.InvalidResponse("The installed EXE changed since this update was prepared.");
+
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return UpdateDiagnostic.FileSystemFailure($"The installed or staged EXE could not be read (possibly locked): {ex.Message}");
+        }
+    }
+
+    internal static UpdateDiagnostic? ReplaceTarget(HandoffFacts facts, string? targetPath = null, string? backup = null)
+    {
+        var target = targetPath ?? facts.TargetPath;
+        var validation = ValidateBeforeReplace(facts, target);
+        if (validation is not null)
+            return validation;
+
+        var recovery = facts.BackupPath;
+        try
+        {
+            if (File.Exists(recovery))
+                return UpdateDiagnostic.FileSystemFailure($"Recovery file already exists at '{recovery}'. Inspect it before retrying.");
+
+            File.Replace(facts.NewFilePath, target, recovery, ignoreMetadataErrors: false);
+            if (!Matches(recovery, facts.TargetOriginalHash) || !Matches(target, facts.ExpectedDigest))
+                return UpdateDiagnostic.FileSystemFailure(DescribeFiles(facts, target, backup));
+
+            if (backup is not null)
+                File.Move(recovery, backup, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return UpdateDiagnostic.FileSystemFailure($"Replacement did not complete: {ex.Message} {DescribeFiles(facts, target, backup)}");
+        }
+    }
+
+    private static bool Matches(string path, string? digest) =>
+        digest is not null && File.Exists(path) &&
+        string.Equals(UpdateLayout.Sha256HexFile(path), digest, StringComparison.OrdinalIgnoreCase);
+
+    private static string DescribeFiles(HandoffFacts facts, string target, string? previousBackup)
+    {
+        var paths = $"Inspect '{target}' and the recovery file '{facts.BackupPath}' before launching.";
+        if (previousBackup is not null)
+            paths += $" The last backup location is '{previousBackup}'.";
 
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = targetPath,
-                WorkingDirectory = string.IsNullOrEmpty(facts.OriginalWorkingDirectory)
-                    ? Path.GetDirectoryName(targetPath) ?? string.Empty
-                    : facts.OriginalWorkingDirectory,
-                UseShellExecute = false,
-            });
+            if (Matches(target, facts.TargetOriginalHash))
+                return $"The previous EXE is still installed. {paths}";
+            if (Matches(target, facts.ExpectedDigest) && Matches(facts.BackupPath, facts.TargetOriginalHash))
+                return $"The new EXE is installed and the previous EXE is verified in the recovery file. {paths}";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return UpdateDiagnostic.NetworkFailure(
-                $"The replacement succeeded but the new version could not be started: {ex.Message}. The previous version is kept at '{facts.BackupPath}'; copy it over '{targetPath}' to restore.");
+            // The verification could not read one of the files.
         }
 
-        return null;
+        return $"The recovery state could not be confirmed. {paths}";
+    }
+
+    private static UpdateDiagnostic? Restart(string target, string workingDirectory, string backup)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                WorkingDirectory = workingDirectory,
+                UseShellExecute = false,
+            });
+            if (process is not null)
+                return null;
+
+            return UpdateDiagnostic.ProcessLaunchFailure($"No process was created for '{target}'. Restore the previous EXE from '{backup}' if needed.");
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return UpdateDiagnostic.ProcessLaunchFailure(
+                $"The new EXE could not be launched: {ex.Message}. Restore the previous EXE from '{backup}' if needed.");
+        }
     }
 }

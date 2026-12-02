@@ -57,9 +57,11 @@ public sealed class UpdateOptions
 
     private static bool DefaultProcessLauncher(ProcessStartInfo startInfo)
     {
-        Process.Start(startInfo);
-        return true;
+        using var process = Process.Start(startInfo);
+        return process is not null;
     }
+
+    internal UpdateOptions Snapshot() => (UpdateOptions)MemberwiseClone();
 
     /// <summary>Validates the configuration. Returns a diagnostic when invalid, otherwise <c>null</c>.</summary>
     internal UpdateDiagnostic? Validate()
