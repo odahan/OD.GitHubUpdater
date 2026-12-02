@@ -35,25 +35,37 @@ The gates below come from `SPEC-004.md`. They are recorded here at lot start, be
 ## G-004-002 — Package pushed to nuget.org
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-02
 - Condition: Push the rebuilt package to nuget.org with an authenticated `dotnet nuget push` or equivalent. The package appears on nuget.org under `OD.GitHubUpdater` at version **1.0.0**.
 - Note: The credentials are owner-provided out of band (`F-004-002`); the key is never written to the repository or to a tracked file.
 - Attempt at 2026-12-02T12:40:00: push of `pack/OD.GitHubUpdater.1.0.0.nupkg` to `https://api.nuget.org/v3/index.json` refused with `403` (expired API key). Nothing was published; the temporary key file was deleted; verdict unchanged.
 
+- Tested at: 2026-12-02T12:44:00
+- Evaluated result: `pack/OD.GitHubUpdater.1.0.0.nupkg` accepted by nuget.org, then listed by the official flat-container index under `OD.GitHubUpdater` version `1.0.0`.
+- Evidence: `dotnet nuget push` → `201 Created` on `PUT https://www.nuget.org/api/v2/package/`; the temporary key file was deleted right after. `https://api.nuget.org/v3-flatcontainer/od.githubupdater/index.json` answered `404` before the push, `404` for about three minutes while indexing, then `200` with `{"versions":["1.0.0"]}` at 2026-12-02T12:48:20.
+
 ## G-004-003 — Metadata is complete and correct
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-02
 - Condition: Inspect the nuget.org package page after publication and confirm package ID `OD.GitHubUpdater`, version `1.0.0`, title, description and license (MIT) rendered correctly, repository URL pointing to the project repository, and no listed production dependency.
 - Preparation at 2026-12-02T12:18:26: the local package manifest already carries the metadata to confirm after the push — `id`, `version 1.0.0`, `title`, `authors`, `license type="file" LICENSE`, `readme README.md`, `projectUrl`, `description`, `repository type="git"` and one empty `net10.0` dependency group.
 
+- Tested at: 2026-12-02T12:49:00
+- Evaluated result: nuget.org serves the expected metadata for `OD.GitHubUpdater` `1.0.0`. The nuspec retrieved from the official feed carries `id`, `version 1.0.0`, `title`, `authors Olivier Dahan`, `license type="file" LICENSE`, `readme`, `projectUrl` and `repository` on `https://github.com/odahan/OD.GitHubUpdater` with `commit="7d10a62…"`, the description, and one empty `net10.0` dependency group. The search service returns the same title, description and project URL with no dependency group. The license is delivered as a file: the package page links to `License Info`, and `https://www.nuget.org/packages/OD.GitHubUpdater/1.0.0/License` renders the bundled MIT license.
+- Evidence: `https://api.nuget.org/v3-flatcontainer/od.githubupdater/1.0.0/od.githubupdater.nuspec` (`200`), `https://azuresearch-usnc.nuget.org/query?q=packageid:OD.GitHubUpdater` (one result, `1.0.0`), package page `200` containing the title, description and repository link, license page `200` containing `MIT`.
+
 ## G-004-004 — No production dependency in the published package
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-02
 - Condition: A fresh consumer project restores `OD.GitHubUpdater` `1.0.0` from nuget.org, and `dotnet list package --include-transitive` shows the package with no production dependency of its own and no transitive warning.
 - Preparation at 2026-12-02T12:18:26: both samples compiled from the local feed against the package, and the package manifest declares one empty `net10.0` dependency group. The nuget.org restore stays pending until the push.
 - Local consumer proof at 2026-12-02T12:20:06: a fresh `net10.0` console project in `C:\Users\odaha\AppData\Local\Temp\opencode\consumer-004` restored `OD.GitHubUpdater` `1.0.0` from `pack/` with `--no-cache`, and `dotnet list package --include-transitive` listed only `OD.GitHubUpdater 1.0.0`, no transitive package.
+
+- Tested at: 2026-12-02T12:49:30
+- Evaluated result: a fresh `net10.0` console project restored `OD.GitHubUpdater` `1.0.0` from nuget.org into an isolated package folder, and `dotnet list package --include-transitive` lists only the top-level `OD.GitHubUpdater 1.0.0` for `net10.0`, with no transitive package and no dependency warning.
+- Evidence: `C:\Users\odaha\AppData\Local\Temp\opencode\consumer-004-nuget`, `dotnet restore --source https://api.nuget.org/v3/index.json -p:RestorePackagesPath=…\packages --no-cache` (succeeded in 994 ms), then `dotnet list package --include-transitive` → `> OD.GitHubUpdater 1.0.0`. The published `.nupkg` carries a nuget.org repository signature (`.signature.p7s`, 12 981 bytes) absent from the pushed file, and its `lib/net10.0/OD.GitHubUpdater.dll` is byte-identical to the approved candidate (`F-004-007`).

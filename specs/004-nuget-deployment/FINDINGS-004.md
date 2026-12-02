@@ -13,20 +13,22 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 - Destinations: `LEDGER.md` (decision requested), `GATES-004.md` `G-004-001`, `REQ-004-001`.
 - Options submitted to the owner: (a) read "LOT-003 candidate" as the source revision accepted at LOT-003 closure and repacked as `1.0.0`, with reproducibility evidenced by two independent builds of the same revision compared byte for byte; (b) reword `G-004-001` through a new ledger decision so that the criterion is the compliance of the published package with the approved revision and metadata rather than a historical hash.
 
-## F-004-002 — nuget.org credentials are not available in the environment
+## F-004-002 - nuget.org credentials are not available in the environment
 
-- Status: OPEN
+- Status: RESOLVED LOCALLY
 - Found at: 2026-12-02 (lot start)
 - Finding: No nuget.org API key is present in the process environment, and the user-level `NuGet.Config` declares the source `nuget.org` without any credentials. The push required by `REQ-004-002` therefore relies on an owner-provided key used out of band, never written to the repository or to a tracked configuration file.
-- Attempt at 2026-12-02T12:40:00: the owner provided a key through a temporary file outside the repository; `dotnet nuget push` answered `403` — "The specified API key has expired. Please create a new API key" — and no package was published (`https://api.nuget.org/v3-flatcontainer/od.githubupdater/index.json` still answers `404` at 2026-12-02T12:40:02). The temporary key file was deleted immediately after the attempt. A fresh, non-expired key is required before retrying.
-- Destinations: `GATES-004.md` `G-004-002`, owner action.
+- Attempt at 2026-12-02T12:40:00: the owner provided a key through a temporary file outside the repository; `dotnet nuget push` answered `403` - "The specified API key has expired. Please create a new API key" - and no package was published (`https://api.nuget.org/v3-flatcontainer/od.githubupdater/index.json` still answers `404` at 2026-12-02T12:40:02). The temporary key file was deleted immediately after the attempt. A fresh, non-expired key is required before retrying.
+- Resolution at 2026-12-02T12:44:00: the owner created a new 30-day key and dropped it in `C:\Users\odaha\AppData\Local\Temp\opencode\nuget.key`; the push succeeded (`201 Created`) and the file was deleted in the same command. The key is still valid on nuget.org and can be revoked by the owner once the publication is confirmed.
+- Destinations: `GATES-004.md` `G-004-002`.
 
 ## F-004-003 — Package identifier availability on nuget.org
 
 - Status: RESOLVED LOCALLY
 - Found at: 2026-12-02T11:16:19
 - Finding: The `OD.GitHubUpdater` identifier is not yet registered: `https://api.nuget.org/v3-flatcontainer/od.githubupdater/index.json` answered `404 BlobNotFound`. The identifier is free for the 1.0.0 publication at that time; registration state must be rechecked immediately before the push because another publisher could claim it.
-- Destinations: `GATES-004.md` `G-004-002`.
+- Resolution at 2026-12-02T12:48:20: after publication the same index answers `200` with `{"versions":["1.0.0"]}`, and the search service returns the package with the expected title, description and project URL.
+- Destinations: `GATES-004.md` `G-004-002`, `GATES-004.md` `G-004-003`.
 
 ## F-004-004 — Lot opened before its lot artifacts existed
 
@@ -51,3 +53,11 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 - Finding: The library builds deterministically for a given directory — two clean rebuilds of revision `7d10a62` produced packages with the same eight archive entries and zero differing entry bytes. The assembly is not path-independent, however: the packaged `OD.GitHubUpdater.dll` embeds the absolute path of `OD.GitHubUpdater.pdb`, so a build of the same revision performed in another directory yields a different DLL and a different package hash. The frozen publication candidate `pack/OD.GitHubUpdater.1.0.0.nupkg` (built in `E:\OD.GitHubUpdater`) differs from the worktree rebuilds only by that embedded path and the PE timestamp derived from it.
 - Consequence: reproducibility evidence must name the build directory; a future hardening could enable deterministic source paths (`ContinuousIntegrationBuild` with a path map or an embedded/omitted PDB) so a third party can rebuild the published package anywhere. Out of scope for this lot, since the owner only asked for the publication.
 - Destinations: `GATES-004.md` `G-004-001`, future work.
+
+## F-004-007 - nuget.org adds a repository signature to the published package
+
+- Status: RESOLVED LOCALLY
+- Found at: 2026-12-02T12:47:00
+- Finding: The package downloaded from nuget.org (`https://api.nuget.org/v3-flatcontainer/od.githubupdater/1.0.0/od.githubupdater.1.0.0.nupkg`, 51 822 bytes, SHA-256 `0AC55C97FC7E42DD77DC390833FF1A31D1BFF26730C3F717F862664FA9EFB065`) is not byte-identical to the pushed file (38 737 bytes, SHA-256 `71C9C43D…A65C`). nuget.org repository-signs every published package: the downloaded archive adds `.signature.p7s` (12 981 bytes) and a signed `OD.GitHubUpdater.nuspec` whose `repository` element carries `commit="7d10a62…"`. All other entries are byte-identical, in particular `lib/net10.0/OD.GitHubUpdater.dll` (SHA-256 `6AFEB5B901CC38AF3BDA14CB620677FB4FCF668B820B2A6E5F5CF9F1646AD881` on both sides).
+- Consequence: the hash recorded for the published package is the nuget.org one; provenance is proven by the identical assembly and by the signed manifest, not by equality with the pushed file.
+- Destinations: `GATES-004.md` `G-004-002` to `G-004-004`.
