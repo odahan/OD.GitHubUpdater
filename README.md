@@ -1,5 +1,7 @@
 # OD.GitHubUpdater
 
+[![NuGet](https://img.shields.io/nuget/v/OD.GitHubUpdater)](https://www.nuget.org/packages/OD.GitHubUpdater)
+
 Add consented updates to a Windows x64 .NET 10 app distributed as one self-contained EXE. The library uses public GitHub Releases and has zero production NuGet dependencies.
 
 ## Integrate
@@ -7,6 +9,8 @@ Add consented updates to a Windows x64 .NET 10 app distributed as one self-conta
 ```powershell
 dotnet add package OD.GitHubUpdater
 ```
+
+Package page: [OD.GitHubUpdater on nuget.org](https://www.nuget.org/packages/OD.GitHubUpdater).
 
 At the real entry point, handle `GitHubUpdater.TryHandleUpdateMode(args, null)` before starting the normal app or taking its single-instance mutex. If it returns `true`, call `ApplyUpdateModeAsync` and exit that process.
 
