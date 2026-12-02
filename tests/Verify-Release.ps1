@@ -34,7 +34,14 @@ try {
         if ($metadata.SelectNodes("//*[local-name()='dependencies']//*[local-name()='dependency']").Count -gt 0) {
             throw 'The package declares a production dependency.'
         }
-        foreach ($entry in @('LICENSE', 'README.md', 'lib/net10.0/OD.GitHubUpdater.dll', 'lib/net10.0/OD.GitHubUpdater.xml')) {
+        $license = $metadata.SelectSingleNode("//*[local-name()='license']")
+        if ($null -eq $license -or $license.GetAttribute('type') -ne 'expression' -or $license.InnerText -ne 'MIT') {
+            throw 'The package license is not the MIT expression.'
+        }
+        if ($null -ne $archive.GetEntry('LICENSE')) {
+            throw 'The package must not carry the license file.'
+        }
+        foreach ($entry in @('README.md', 'lib/net10.0/OD.GitHubUpdater.dll', 'lib/net10.0/OD.GitHubUpdater.xml')) {
             if ($null -eq $archive.GetEntry($entry)) { throw "Missing package entry: $entry." }
         }
     }

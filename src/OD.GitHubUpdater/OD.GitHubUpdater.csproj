@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>OD.GitHubUpdater</RootNamespace>
     <AssemblyName>OD.GitHubUpdater</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -15,7 +15,7 @@
     <Title>OD.GitHubUpdater</Title>
     <Authors>Olivier Dahan</Authors>
     <Description>Updates Windows .NET single-file apps from public GitHub releases.</Description>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/odahan/OD.GitHubUpdater</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -27,7 +27,6 @@
     <InternalsVisibleTo Include="OD.GitHubUpdater.DemoHost" Condition="'$(EnableUpdaterTestSource)' == 'true'" />
     <InternalsVisibleTo Include="OD.GitHubUpdater.WpfDemo" Condition="'$(EnableUpdaterTestSource)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
-    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>
