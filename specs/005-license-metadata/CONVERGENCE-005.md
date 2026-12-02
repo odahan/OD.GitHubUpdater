@@ -31,4 +31,4 @@ The identified result is the package `OD.GitHubUpdater` **1.0.1**, built from re
 
 No active gate is `TO TEST` or `FAIL`, no requirement is unexamined, no finding is `OPEN`, no `N/A` verdict and no unresolved inconsistency remain. This lot required no decision beyond the owner's choice to publish the patch release; the behavior validated in LOT-003 and LOT-004 is unchanged, since no product code was touched.
 
-The convergence is **TOTAL**. The lot is ready for closure and awaits the acceptance of the project owner.
+The convergence is **TOTAL**. Olivier Dahan accepted this convergence at 2026-12-02T13:17:20. The lot is closed. `OD.GitHubUpdater` `1.0.1` is the current public stable release and replaces `1.0.0` as the recommended version; `1.0.0` stays available and immutable.
