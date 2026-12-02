@@ -39,6 +39,7 @@ The gates below come from `SPEC-004.md`. They are recorded here at lot start, be
 - Defined at: 2026-12-02
 - Condition: Push the rebuilt package to nuget.org with an authenticated `dotnet nuget push` or equivalent. The package appears on nuget.org under `OD.GitHubUpdater` at version **1.0.0**.
 - Note: The credentials are owner-provided out of band (`F-004-002`); the key is never written to the repository or to a tracked file.
+- Attempt at 2026-12-02T12:40:00: push of `pack/OD.GitHubUpdater.1.0.0.nupkg` to `https://api.nuget.org/v3/index.json` refused with `403` (expired API key). Nothing was published; the temporary key file was deleted; verdict unchanged.
 
 ## G-004-003 — Metadata is complete and correct
 

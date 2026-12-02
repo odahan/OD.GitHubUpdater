@@ -18,6 +18,7 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 - Status: OPEN
 - Found at: 2026-12-02 (lot start)
 - Finding: No nuget.org API key is present in the process environment, and the user-level `NuGet.Config` declares the source `nuget.org` without any credentials. The push required by `REQ-004-002` therefore relies on an owner-provided key used out of band, never written to the repository or to a tracked configuration file.
+- Attempt at 2026-12-02T12:40:00: the owner provided a key through a temporary file outside the repository; `dotnet nuget push` answered `403` — "The specified API key has expired. Please create a new API key" — and no package was published (`https://api.nuget.org/v3-flatcontainer/od.githubupdater/index.json` still answers `404` at 2026-12-02T12:40:02). The temporary key file was deleted immediately after the attempt. A fresh, non-expired key is required before retrying.
 - Destinations: `GATES-004.md` `G-004-002`, owner action.
 
 ## F-004-003 — Package identifier availability on nuget.org
