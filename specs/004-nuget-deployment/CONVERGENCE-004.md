@@ -36,4 +36,4 @@ The identified result is the package `OD.GitHubUpdater` **1.0.0**, built from re
 
 No active gate is `TO TEST` or `FAIL`, no requirement is unexamined, no finding is `OPEN`, no `N/A` verdict and no unresolved inconsistency remain. The single decision required by this lot is recorded (`D-004`), with its consequences reflected in `GATES-004.md`.
 
-The convergence is **TOTAL**. The lot is ready for closure and awaits the acceptance of the project owner.
+The convergence is **TOTAL**. Olivier Dahan validated this convergence at 2026-12-02T12:58:04. The lot is closed. The owner keeps the nuget.org API key for a while, because the package will be used in a real project and could require a follow-up release; any such release is a new lot, the published `1.0.0` being immutable.
