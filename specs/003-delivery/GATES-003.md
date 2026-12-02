@@ -43,10 +43,40 @@ The gates below are defined before any `Planned` transition. Any change after `I
 ## G-003-004 — Documentation compliance review
 
 - Type: LLM
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: The README and the two integration examples are consistent with specification revision 0.2 (sections 3, 5.3, 6.4): integration steps, publication conventions and manual restore are complete and contain no statement contradicting the specification, no undefined local convention, and no reference to an out-of-scope feature.
 - Method: Semantic review of `SAW-Bootstrap-Readme.md`, the WPF example and the console example against `docs/OD.GitHubUpdater-Specification-v0.2.md`, with a written rationale and identification of the evaluated document versions.
+- Tested at: 2026-12-02T03:00:00
+- Result: PASS
+- Evidence: Written rationale below; fixes applied in this gate (auxiliary `ApplyUpdateModeAsync`, root README bootstrap); `dotnet test OD.GitHubUpdater.slnx` 131/131; WPF example builds; `Invoke-HandoffDemo.ps1` console regression passes; `Invoke-LocalUpdateDemo.ps1` G-003-003 passes.
+
+### Review rationale (G-003-004)
+
+Scope: specification `docs/OD.GitHubUpdater-Specification-v0.2.md` revision **0.2**, sections **3, 5.3, 6.4** (+ 5.2/6.2 cited for auxiliary clarity). Language: the product's own artifacts are US English; the reviewed specification source file is itself written in French and is compared in original language (not a contradiction of a reviewed document's content).
+
+Evaluated documents and versions (master before this gate's fixes + after):
+- `README.md` root — GitHub homepage (created for the project homepage; lot table; quick links; manual restore; spec link). 
+- `SAW-Bootstrap-Readme.md` — S.A.W. 3.2 protocol bootstrap (not product README); references spec revision 0.2; mandatory read order; gate/ledger rules. Gate method names this file; condition says "README". Both are reviewed.
+- `docs/OD.GitHubUpdater-Manual-Restore.md` — manual restore.
+- Console example `samples/OD.GitHubUpdater.DemoHost` (`Program.cs`, `LocalReleaseHandler.cs`, `OD.GitHubUpdater.DemoHost.csproj`).
+- WPF example `samples/OD.GitHubUpdater.WpfDemo` (`Program.cs`, `App.xaml.cs`, `MainWindow.xaml(.cs)`, `ForegroundWindow.cs`, `OD.GitHubUpdater.WpfDemo.csproj`).
+
+Section 3 (publication on GitHub): stable latest release; numeric tag `v1.4.2`/`1.4.2`; `v`/`V` prefix + `+` build metadata stripped; `System.Version`, 3 or 4 numeric components, missing 4th = 0; prerelease/invalid refused; stable only; app version == tag; single self-contained single-file EXE, known stable name; per-architecture explicit asset; no token, no server, no manifest, no signing file; `latest` endpoint as-is. No reviewed document contradicts this; no publication convention is left undefined. Noted (not contradiction): spec §3 example asset `OD.EditMediaInfo.exe`, real pilot (`F-003-001`) `odahan/OD.EditMediaInfo` asset `odmedia.exe`, and examples use app-specific asset names; `--asset` is overridable and spec says each app names its own asset.
+
+Section 5.3 (integration): configuration shared at normal start and auxiliary; `TryHandleUpdateMode(args, options)` called at entry before UI, DI, single-instance mutex and business code; returns `true` → stop without starting app nor activating first instance. WPF does this in the true STA `Main` before bootstrap (no window, no activation, no mutex). `CheckAsync(force:false,...)`; host shows proposal; two answers (update / later); no version-skip/preferences; `InstallAsync(update, canClose,...)`; `canClose` after download before auxiliary, for saving in-progress work; `ReadyToExit` → host closes itself, no `Environment.Exit`, no re-confirmation after auxiliary started; `Failed` → report; host remains in control; host-provided callbacks; manual check distinguishes failed / no-update / update-available; no production NuGet dependency; no out-of-scope feature. 
+
+Section 6.4 (failure and backup): before replacement any cancellation/error leaves original EXE intact; on replacement failure inspect file state, keep useful elements, don't assume `File.Replace` exception = intact target; after successful replacement keep old EXE under non-executable backup; if new version fails to start keep backup and report restorable path; no automatic rollback, no application-start validation, no automatic resume in V1; auxiliary signals post-shutdown failure with at least local diagnostic + simple Windows message (system API, no WPF) + backup path; backup remains accessible; at next normal start clean only unused library temporaries, don't delete auxiliary while running, keep last successful backup, delete prior known backups only after a new successful replacement, preserve rescue on uncertainty, no folder scanning; manual procedure documented. `docs/OD.GitHubUpdater-Manual-Restore.md` matches §6.4 exactly: close app + auxiliary, keep failing EXE, backup `<application-name>.od-backup`, working folder `OD.GitHubUpdater-<hash>`, copy/rename backup to original name, relaunch, no application-data restore, single backup overwritten after next success. Root `README.md` and both examples reference it; no undefined local convention is introduced (reserved `--od-update-apply`, `OD.GitHubUpdater-<hash>`, `.new`, `.od-backup`, `%LOCALAPPDATA%/OD.GitHubUpdater`, named mutex all come from spec/library).
+
+Contradictions found and corrected in this gate:
+1. Auxiliary contradiction: `GitHubUpdater.TryHandleUpdateMode` only detects `--od-update-apply`, but spec §6.2/§6.4 require replacement + restart + failure signalling. Both delivered examples returned without applying. Fixed: console `DemoHost` calls `GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false)` (internal, `InternalsVisibleTo`, no output, no blocking dialog; G-003-003 + LOT-001 regression); WPF calls public `GitHubUpdater.ApplyUpdateModeAsync()` (`showFailureMessage: true`, Windows message per §6.4) blocking in true-STA `Main` before any UI/mutex, no normal UI, no first-instance activation. 
+2. Bootstrap contradiction: root `README.md` listed `README.md` first and omitted `SAW-Bootstrap-Readme.md`/`LEDGER.md`. Fixed to defer to `SAW-Bootstrap-Readme.md` mandatory order.
+
+Notable observations (do not affect the verdict on reviewed scope):
+- Spec §5.2 lists three operations sufficient + §5.3 minimal `if (TryHandleUpdateMode(...)) return;`, while §6.2/§6.4 require the auxiliary to actually replace/restart and signal; library exposes `ApplyUpdateModeAsync`. Examples now call it. Reconciling spec wording would require a `LEDGER.md` decision (SAW: no spec change in meaning without ledger); no spec edit made here. 
+- Console adds LOT-003 G-003-003 test-only instrumentation (`--e2e-local`, `--e2e-asset-path`, `--e2e-current`, `--e2e-remote`, `--e2e-owner/--e2e-repo/--e2e-asset`, `LocalReleaseHandler`, `OD_DEMO_MARKER`, `OD_DEMO_RESTART_MARKER`); these are explicit automated-test scaffolding, not product integration conventions, do not contradict spec, and are not used in normal operation. 
+- WPF example's `MainWindow` currently checks and displays status + release URL; full proposal / `canClose` / shutdown flow functional validation is separately tracked by **G-003-005 (HUMAN)**, outside this documentation-consistency gate. 
+- Spec §4.4/5.3 use `CanCloseAsync`/`ConfirmUpdateAsync`; console uses `canClose: () => true` in its automated E2E mode; host-provided callbacks are host adaptable per spec.
 
 ## G-003-005 — WPF and console examples functional
 

@@ -27,7 +27,12 @@ public static class Program
 
         // Before UI, before the single-instance mutex: no window and no first-instance activation.
         if (GitHubUpdater.TryHandleUpdateMode(args, options))
+        {
+            // Run the real auxiliary update logic (wait, revalidate, replace, restart on N+1).
+            // Spec 5.3 + 6.2 + 6.4; failure is signalled by a Windows message, never a silent false success.
+            _ = GitHubUpdater.ApplyUpdateModeAsync().GetAwaiter().GetResult();
             return 0;
+        }
 
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out var isFirstInstance);
         if (!isFirstInstance)

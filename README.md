@@ -33,15 +33,10 @@ This project implements the **S.A.W. 3.2** method (SDD Another Way) for managed 
 
 ## Bootstrap
 
-Read in this order before any work:
-
-1. `README.md` (this file)
-2. `PROJECT.md`
-3. `RULES.md`
-4. `STATUS.md`
-5. The lot's `SPEC-xxx.md`
-6. The lot's `GATES-xxx.md`
-7. The lot's `FINDINGS-xxx.md`
+Mandatory read order before any work on a lot is defined by the S.A.W. 3.2 protocol in
+[SAW-Bootstrap-Readme.md](SAW-Bootstrap-Readme.md): `SAW-Bootstrap-Readme.md`, `PROJECT.md`, `RULES.md`,
+active decisions in `LEDGER.md`, `STATUS.md`, then the lot's `SPEC-xxx.md`, `FINDINGS-xxx.md`, `GATES-xxx.md`
+(and `CONVERGENCE-xxx.md` when present). `HISTORY.md` is consulted when chronology helps.
 
 ## Documentation
 
