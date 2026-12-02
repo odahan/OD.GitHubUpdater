@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using System.Windows;
 using OD.GitHubUpdater;
@@ -22,6 +23,16 @@ public static class Program
             Repository = ReadOption(args, "--repo") ?? "OD.EditMediaInfo",
             AssetName = ReadOption(args, "--asset") ?? "OD.EditMediaInfo.exe",
         };
+
+        // Local release source for manual G-003-005 validation (test instrumentation; no network).
+        if (ReadOption(args, "--e2e-asset-path") is { } e2eAssetPath && File.Exists(e2eAssetPath))
+        {
+            var current = ReadOption(args, "--e2e-current") is { } cv && Version.TryParse(cv, out var c) ? c : new Version(1, 0, 0);
+            var remote = ReadOption(args, "--e2e-remote") is { } rv && Version.TryParse(rv, out var r) ? r : new Version(1, 1, 0);
+            options.CurrentVersion = current;
+            options.AssetName = "OD.GitHubUpdater.WpfDemo.exe";
+            options.HttpMessageHandler = new LocalReleaseHandler(e2eAssetPath, options.AssetName, remote);
+        }
 
         App.Options = options;
 
