@@ -31,10 +31,14 @@ The gates below are defined before any `Planned` transition. Any change after `I
 ## G-003-003 — Real update between two single-file versions
 
 - Type: AUTO
-- Status: TO TEST
+- Status: PASS
 - Defined at: 2026-12-01
 - Condition: An automated scenario publishes two local versions N and N+1 of a self-contained single-file test application and demonstrates the full passage: detection, consented download, checks, auxiliary replacement, restart on N+1, backup of N present, original path and local name preserved.
 - Method: End-to-end script in a temporary folder: local HTTP release source, build of both versions, invocation of the library, assertions on process exit, resulting file hashes, backup file and restart of the new version.
+- Tested at: 2026-12-02T02:30:00
+- Evaluated result: PASS — `tests/e2e/Invoke-LocalUpdateDemo.ps1` publishes N=1.0.0 and N+1=1.1.0 self-contained single-file win-x64 EXEs, serves N+1 through a local release source (`LocalReleaseHandler`), drives `CheckAsync` + `InstallAsync`, and all assertions hold: `E2E_STATUS=UpdateAvailable`, `E2E_UPDATE=1.0.0.0->1.1.0.0`, `E2E_RESULT=ReadyToExit`, host exit 0, bounded duration, no error output; the asynchronous auxiliary process completes replacement and restart; restarted process runs the original installed path on N+1 assembly version `1.1.0.0`; installed file SHA-256 equals the N+1 asset; backup `OD.GitHubUpdater.DemoHost.od-backup` present with SHA-256 equal to N original; original path and local name preserved; reserved working folder `OD.GitHubUpdater-<sha256(fullpath)>`; no staged `.new` left behind; no `OD.GitHubUpdater.DemoHost` process left behind.
+- Result: PASS
+- Evidence: `tests/e2e/Invoke-LocalUpdateDemo.ps1` → all assertions passed; local release source `samples/OD.GitHubUpdater.DemoHost/LocalReleaseHandler.cs`; E2E wiring in `samples/OD.GitHubUpdater.DemoHost/Program.cs`; auxiliary branch calls `GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false)`; `dotnet test OD.GitHubUpdater.slnx` → 131/131 green; LOT-001 handoff regression `tests/e2e/Invoke-HandoffDemo.ps1` → all assertions passed.
 
 ## G-003-004 — Documentation compliance review
 
