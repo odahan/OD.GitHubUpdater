@@ -38,6 +38,6 @@ Knowledge acquired during execution is recorded below with its `Status` and `Des
 
 - Status: RESOLVED LOCALLY
 - Found at: 2026-12-02T12:20:00
-- Finding: Two independent `dotnet pack` runs of the same revision produce packages whose SHA-256 differ (`B22A0ECA…` and `941E3CAE…`). The eight archive entries are byte-identical; only the ZIP entry timestamps differ, because NuGet stamps `_rels/.rels`, the `.nuspec`, `[Content_Types].xml` and the core-properties part with the pack time. A byte-for-byte hash equality can therefore only hold for two packs of the same revision produced at the same instant.
+- Finding: Two independent `dotnet pack` runs of the same revision produce packages whose SHA-256 differ (`B22A0ECA…` and `941E3CAE…`). The eight archive entries are byte-identical; only the ZIP entry timestamps differ, because NuGet stamps `_rels/.rels`, the `.nuspec`, `[Content_Types].xml` and the core-properties part with the pack time. A byte-for-byte hash equality can therefore only hold for two packs of the same revision produced at the same instant. A pack of a different revision also differs in the `.nuspec` `repository commit` attribute and in the assembly informational version that embeds that commit, so the revision must be fixed before packing the publication candidate.
 - Consequence: the literal hash criterion of `G-004-001` cannot be met even without the version change; content-level reproducibility is the achievable evidence. This reinforces `F-004-001`.
 - Destinations: `GATES-004.md` `G-004-001`, `F-004-001`.
